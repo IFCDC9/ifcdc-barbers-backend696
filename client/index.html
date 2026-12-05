@@ -4,7 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <meta name="theme-color" content="#0a0a0a" />
+    <!--
+      Googlebot first paint: this SPA shell is the same HTML for every path.
+      Do not put homepage title, description, or canonical here — that would
+      conflict with DocumentSeo per-route tags after JavaScript (Google Search
+      Central: avoid conflicting static and JS canonicals).
+      Crawlers that do not run JS see only this generic title and brand image.
+      Googlebot (evergreen Chromium) executes JS; DocumentSeo then sets unique
+      title, description, canonical, and robots for the current route.
+    -->
     <title>IFCDC Barbers</title>
+    <meta property="og:site_name" content="IFCDC Barbers" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://ifcdcbarbersapp.com/images/ifcdc-gold-ring-artwork.jpg" />
+    <meta property="og:image:alt" content="Gold IFCDC ring on black" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://ifcdcbarbersapp.com/images/ifcdc-gold-ring-artwork.jpg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <!-- PayPal: SDK is injected by PayPalScriptProvider (main.jsx) — same as
          <script src="https://www.paypal.com/sdk/js?client-id=…&currency=USD"> but with sandbox/live via VITE_PAYPAL_ENVIRONMENT. Do not add a second script tag. -->
     <link rel="preconnect" href="https://www.paypal.com" crossorigin />
