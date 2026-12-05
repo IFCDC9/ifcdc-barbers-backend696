@@ -1,15 +1,11 @@
 User-agent: *
 Allow: /
 
-# Crawl hints only — not auth. Private UI stays behind RequireRole.
-# SPA HTML is still fetched; DocumentSeo sets noindex on private shells.
-Disallow: /profile
-Disallow: /messages
-Disallow: /checkout
-Disallow: /payment
-Disallow: /paypal-booking
-Disallow: /confirmation
-Disallow: /forgot-password
-Disallow: /reset-password
+# Crawl hints only — not authentication and not a substitute for noindex.
+# Google must fetch this SPA (HTML + CSS/JS) so DocumentSeo can set
+# noindex,nofollow on private and transactional shells. Do not Disallow
+# those paths: Disallow can prevent Google from seeing noindex.
+# RequireRole still gates private UI. robots.txt is not auth.
+# Do not Disallow Vite hashed JS/CSS or other crawl resources.
 
 Sitemap: https://ifcdcbarbersapp.com/sitemap.xml

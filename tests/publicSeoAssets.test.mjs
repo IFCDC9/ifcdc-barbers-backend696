@@ -26,10 +26,12 @@ const PAGE_SOURCES = {
   "/terms": "client/src/content/legalPublic.js",
 };
 
-test("public index ships crawlable home defaults without noindex", () => {
-  assert.match(html, /<title>IFCDC Barbers · Find barbers, shops, and your next look<\/title>/);
-  assert.match(html, /name="description"/);
-  assert.match(html, /rel="canonical" href="https:\/\/ifcdcbarbersapp\.com\/"/);
+test("public index is a generic first-paint shell without homepage canonical or description", () => {
+  assert.match(html, /<title>IFCDC Barbers<\/title>/);
+  assert.doesNotMatch(html, /rel="canonical"/);
+  assert.doesNotMatch(html, /name="description"/);
+  assert.doesNotMatch(html, /property="og:url"/);
+  assert.doesNotMatch(html, /Find barbers, shops, and your next look/);
   assert.match(html, /property="og:image" content="https:\/\/ifcdcbarbersapp\.com\/images\/ifcdc-gold-ring-artwork\.jpg"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   assert.doesNotMatch(html, /noindex/i);
@@ -81,6 +83,26 @@ test("sitemap URLs match indexable routes, unique headings, and App routes", () 
   assert.doesNotMatch(sitemap, /\/booking/);
   assert.doesNotMatch(sitemap, /\/checkout/);
   assert.doesNotMatch(sitemap, /\/profile/);
+  assert.doesNotMatch(sitemap, /<loc>[^<]*\/sites\//);
+});
+
+test("tenant websites are indexable only with a published public snapshot", () => {
+  const missing = seoForPath("/sites/does-not-exist");
+  assert.equal(missing.indexable, false);
+  assert.equal(missing.robots, "noindex,nofollow");
+  const unpublished = seoForPath("/sites/shop-1", { publishedTenant: null });
+  assert.equal(unpublished.indexable, false);
+  const published = seoForPath("/sites/shop-1", {
+    publishedTenant: { key: "shop-1", document: { name: "Live Shop", intro: "Published chair." } },
+  });
+  assert.equal(published.indexable, true);
+  assert.equal(published.robots, "index,follow");
+  assert.equal(published.canonical, "https://ifcdcbarbersapp.com/sites/shop-1");
+  assert.match(published.title, /Live Shop/);
+  const otherShop = seoForPath("/sites/shop-1", {
+    publishedTenant: { key: "shop-2", document: { name: "Wrong shop" } },
+  });
+  assert.equal(otherShop.indexable, false);
 });
 
 test("private and transactional shells are noindex without weakening RequireRole", () => {
@@ -113,6 +135,8 @@ test("static SEO assets exist in client/public (not SPA-only rewrites)", () => {
   }
   const robots = readFileSync(join(root, "client/public/robots.txt"), "utf8");
   assert.match(robots, /Sitemap: https:\/\/ifcdcbarbersapp\.com\/sitemap\.xml/);
+  assert.match(robots, /^Allow: \/$/m);
+  assert.doesNotMatch(robots, /^Disallow:/m);
 });
 
 test("SEO files do not edit booking or payment route modules", () => {

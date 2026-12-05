@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { PUBLIC_OG_IMAGE, seoForPath } from "../lib/publicSeo.js";
+import { PUBLIC_OG_IMAGE, seoForPath, tenantSiteKey } from "../lib/publicSeo.js";
+import { websiteApi } from "../websites/websiteApi.js";
 
 function upsertMeta(attr, key, content) {
   if (!content) return;
@@ -25,12 +26,35 @@ function upsertCanonical(href) {
 }
 
 /**
- * Per-route document head for the SPA. Does not change booking, payment, or
- * storefront behavior — metadata only.
+ * Single source of truth for title, description, canonical, and robots.
+ * index.html must not also declare homepage canonical/title/description.
+ * Tenant sites stay noindex until GET /api/websites/public/:key succeeds
+ * (published snapshot). Unpublished or missing sites stay noindex.
+ * Does not change booking, payment, or RequireRole.
  */
 export default function DocumentSeo() {
   const { pathname } = useLocation();
-  const seo = seoForPath(pathname);
+  const siteKey = tenantSiteKey(pathname);
+  const [publishedTenant, setPublishedTenant] = useState(null);
+  const seo = seoForPath(pathname, { publishedTenant });
+
+  useEffect(() => {
+    if (!siteKey) {
+      setPublishedTenant(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    websiteApi(`/public/${encodeURIComponent(siteKey)}`, { signal: controller.signal })
+      .then((site) => {
+        if (site?.document && (site.key || site.site_key)) {
+          setPublishedTenant({ key: site.key || site.site_key, document: site.document });
+        } else {
+          setPublishedTenant(null);
+        }
+      })
+      .catch(() => setPublishedTenant(null));
+    return () => controller.abort();
+  }, [siteKey]);
 
   useEffect(() => {
     if (seo.setTitle) document.title = seo.title;

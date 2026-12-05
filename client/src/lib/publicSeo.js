@@ -105,12 +105,25 @@ export function canonicalUrlForPath(pathname) {
   return `${PUBLIC_ORIGIN}${path}`;
 }
 
+export function tenantSiteKey(pathname) {
+  const path = normalizePublicPath(pathname);
+  if (!path.startsWith("/sites/")) return null;
+  const key = path.slice("/sites/".length);
+  if (!key || key.includes("/")) return null;
+  return key;
+}
+
 function isPrivatePath(path) {
   if (TRANSACTIONAL_EXACT.has(path)) return true;
   return PRIVATE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
-export function seoForPath(pathname) {
+/**
+ * Per-route tags. Source of truth after JS (DocumentSeo). Do not duplicate
+ * these in index.html. Tenant /sites/:key is indexable only when the public
+ * snapshot exists (websiteService.publicSite / published IS NOT NULL).
+ */
+export function seoForPath(pathname, { publishedTenant } = {}) {
   const path = normalizePublicPath(pathname);
   const indexed = INDEXABLE_PUBLIC_PAGES.find((page) => page.path === path);
   if (indexed) {
@@ -125,14 +138,29 @@ export function seoForPath(pathname) {
       setTitle: true,
     };
   }
-  if (path.startsWith("/sites/") && path.length > "/sites/".length) {
+  const key = tenantSiteKey(path);
+  if (key) {
+    const published = publishedTenant && String(publishedTenant.key || publishedTenant.site_key) === key;
+    if (published) {
+      const name = publishedTenant.document?.name || "Business website";
+      const intro = String(publishedTenant.document?.intro || "").trim();
+      return {
+        path,
+        title: `${name} · IFCDC Barbers`,
+        description: intro || "Independent IFCDC business website.",
+        canonical: canonicalUrlForPath(path),
+        robots: "index,follow",
+        indexable: true,
+        setTitle: false,
+      };
+    }
     return {
       path,
-      title: "Business website · IFCDC Barbers",
-      description: "Independent IFCDC business website.",
+      title: "IFCDC Barbers",
+      description: "This business website is not published.",
       canonical: canonicalUrlForPath(path),
-      robots: "index,follow",
-      indexable: true,
+      robots: "noindex,nofollow",
+      indexable: false,
       setTitle: false,
     };
   }

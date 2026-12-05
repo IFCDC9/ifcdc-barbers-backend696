@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Marketing/legal URLs only. Do not invent /sites/:key shops. Live tenant URLs come from websiteService.directory() (published IS NOT NULL). Unpublished and missing sites stay out of this file. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://ifcdcbarbersapp.com/</loc>
