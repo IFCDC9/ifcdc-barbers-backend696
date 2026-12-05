@@ -1,7 +1,8 @@
 User-agent: *
 Allow: /
 
-# Keep crawl budget on public marketing pages. Does not change booking or checkout.
+# Crawl hints only — not auth. Private UI stays behind RequireRole.
+# SPA HTML is still fetched; DocumentSeo sets noindex on private shells.
 Disallow: /profile
 Disallow: /messages
 Disallow: /checkout
