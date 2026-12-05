@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+
+# Keep crawl budget on public marketing pages. Does not change booking or checkout.
+Disallow: /profile
+Disallow: /messages
+Disallow: /checkout
+Disallow: /payment
+Disallow: /paypal-booking
+Disallow: /confirmation
+Disallow: /forgot-password
+Disallow: /reset-password
+
+Sitemap: https://ifcdcbarbersapp.com/sitemap.xml
