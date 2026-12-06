@@ -52,7 +52,8 @@
     "test:photos": "node --import ./loadBackendEnv.mjs scripts/test-photo-pipeline.mjs",
     "test:photos:prod": "node --import ./loadBackendEnv.mjs scripts/test-photo-production-verification.mjs",
     "bootstrap-super-admin": "node scripts/setSuperAdminPassword.mjs --generate",
-    "test:manager-promotion": "node --test tests/managerPromotionSession.test.mjs"
+    "test:manager-promotion": "node --test tests/managerPromotionSession.test.mjs",
+    "test:ga4": "node tests/ga4GtmPrivacy.test.mjs"
   },
   "dependencies": {
     "@paypal/checkout-server-sdk": "^1.0.3",

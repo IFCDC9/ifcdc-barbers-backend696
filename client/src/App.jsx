@@ -5,6 +5,7 @@ import BeautyManage from "./pages/BeautyManage.jsx";
 import BeautySupply from "./pages/BeautySupply.jsx";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import DocumentSeo from "./components/DocumentSeo.jsx";
+import SpaAnalytics from "./analytics/SpaAnalytics.jsx";
 import PayPalReturnBridge from "./components/PayPalReturnBridge.jsx";
 import MainLayout from "./layouts/MainLayout.jsx";
 import { IFCDC_GOLD } from "./lib/ifcdcColors.js";
@@ -286,6 +287,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <DocumentSeo />
+      <SpaAnalytics />
       <AppShell />
     </BrowserRouter>
   );

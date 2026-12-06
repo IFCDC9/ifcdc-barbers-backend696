@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getApiBase, login } from "../services/api.js";
+import { trackBusinessRegistrationCompleted } from "../analytics/dataLayer.js";
 
 const initial = {
   name: "",
@@ -75,6 +76,8 @@ export default function SignupBusiness() {
           if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
           if (data.existing === true) {
             console.log("Existing user — continuing onboarding");
+          } else {
+            trackBusinessRegistrationCompleted();
           }
           navigate("/website-studio", { replace: true });
           return true;
