@@ -14,6 +14,7 @@ import {
   postOnboardComplete,
 } from "../services/barberOnboardingApi.js";
 import { login } from "../services/api.js";
+import { trackBusinessRegistrationCompleted } from "../analytics/dataLayer.js";
 import "../styles/barber-onboarding.css";
 
 const STEPS = 6;
@@ -193,6 +194,7 @@ export default function BarberOnboarding() {
       }
       if (step === 5) {
         await postOnboardComplete();
+        trackBusinessRegistrationCompleted();
         try {
           localStorage.removeItem(STORAGE_KEY);
         } catch {
