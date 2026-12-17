@@ -14,11 +14,13 @@ test('sandbox refunds, pickup and webhook PostgreSQL integration',{skip:!runDb},
  const buyer='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
  const env={BEAUTY_SANDBOX_CHECKOUT_ENABLED:'1',BEAUTY_SANDBOX_REFUNDS_ENABLED:'1'};
  const cat={sellers:[{id:'seller',name:'Seller',status:'approved'}],products:[{id:'product',sellerId:'seller',name:'Test',brand:'IFCDC',category:'Hair care',priceCents:1000,stock:50,status:'published',fulfillment:['pickup'],pickupLocation:'Sandbox test location'}]};
- const remotes=new Map(),refunds=new Map(),keys=new Map();let seq=0,refundSeq=0,postCount=0,loseResponse=false,feeProof=true,providerAllowed=true,readFailures=0,rejectCapture=null,capabilityBlocked=false;
+ const remotes=new Map(),refunds=new Map(),keys=new Map();let seq=0,refundSeq=0,postCount=0,refundAttempts=0,loseResponse=false,feeProof=true,providerAllowed=true,readFailures=0,rejectCapture=null,capabilityBlocked=false,restrictedIssue=null;
  const provider={config:{configured:true,environment:'sandbox',clientId:'partner-app',partnerId:'PARTNER1'},verify:async()=>({status:'account_authorized',merchantId:'SELLER1'}),request:async(path,o={})=>{
    if(path.startsWith('/v2/checkout/orders/')){if(readFailures){readFailures--;throw Error('temporary_network_failure');}return structuredClone(remotes.get(path.split('/').pop()) || null);}
    if(path.startsWith('/v2/payments/refunds/'))return structuredClone(refunds.get(path.split('/').pop()) || null);
    if(path.endsWith('/refund')&&o.method==='POST'){
+    refundAttempts++;
+    if(restrictedIssue){const e=Error('seller_provider_request_failed');e.providerIssue=restrictedIssue;throw e;}
     if(capabilityBlocked){const e=Error('seller_provider_request_failed');e.providerIssue='PLATFORM_FEE_NOT_ENABLED';throw e;}
     if(!providerAllowed||path.includes('/'+rejectCapture+'/'))throw Error('seller_provider_request_failed');
     postCount++;let refund=keys.get(o.requestId);
@@ -77,6 +79,34 @@ test('sandbox refunds, pickup and webhook PostgreSQL integration',{skip:!runDb},
    const o=await seedPaid();providerAllowed=false;assert.equal((await operations.requestRefund(buyer,o.id)).refund_status,'pending');providerAllowed=true,readFailures=0,rejectCapture=null;
    await db.query("UPDATE beauty_sandbox_refunds SET created_at=now()-interval '31 minutes' WHERE order_id=$1::uuid",[o.id]);
    const before=postCount;assert.equal((await operations.processRefund(buyer,o.id,true)).refund_status,'review_required');assert.equal(postCount,before);
+  });
+  await t.test('REFUND_IS_RESTRICTED is held, shown to the customer, and cannot be posted or duplicated',async()=>{
+   const o=await seedPaid(),before=postCount,beforeAttempts=refundAttempts,beforeStock=await stock();restrictedIssue='REFUND_IS_RESTRICTED';
+   try{
+    const result=await operations.requestRefund(buyer,o.id);
+    assert.equal(result.refund_status,'review_required');assert.equal(result.refund_issue,'REFUND_IS_RESTRICTED');assert.equal(result.fulfillment_status,'halted');
+    assert.equal(postCount,before);assert.equal(refundAttempts,beforeAttempts+1);
+    const rows=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows;
+    assert.equal(rows.length,1);assert.equal(rows[0].status,'review_required');assert.equal(rows[0].result.issue,'REFUND_IS_RESTRICTED');assert.equal(rows[0].provider_refund_id,null);
+    await operations.processRefund(buyer,o.id,true);assert.equal(refundAttempts,beforeAttempts+1);assert.equal(postCount,before);
+    const again=await operations.requestRefund(buyer,o.id);
+    assert.equal(again.refund_status,'review_required');assert.equal((await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows.length,1);assert.equal(refundAttempts,beforeAttempts+1);
+    const listed=await createSandboxCheckout({pool,provider,env}).list(buyer);
+    assert.equal(listed.find(x=>x.id===o.id).refund_issue,'REFUND_IS_RESTRICTED');
+    await assert.rejects(db.query('INSERT INTO beauty_sandbox_refunds(capture_id,order_id,request_id,merchant_id,amount_cents,platform_fee_cents) VALUES($1,$2::uuid,$3::uuid,$4,$5,$6)',[rows[0].capture_id,o.id,randomUUID(),'SELLER1',1000,0]));
+    await db.query('INSERT INTO beauty_sandbox_captures(capture_id,order_id,seller_id,details) VALUES($1,$2::uuid,$3,$4::jsonb)',['CAPTURE-DUP-'+o.id,o.id,'seller',JSON.stringify({grossCents:1000})]);
+    await assert.rejects(db.query('INSERT INTO beauty_sandbox_refunds(capture_id,order_id,request_id,merchant_id,amount_cents,platform_fee_cents) VALUES($1,$2::uuid,$3::uuid,$4,$5,$6)',['CAPTURE-DUP-'+o.id,o.id,rows[0].request_id,'SELLER1',1000,0]));
+    await assert.rejects(operations.restock(buyer,o.id));assert.equal(await stock(),beforeStock);
+   }finally{restrictedIssue=null;}
+  });
+  await t.test('a completed refund cannot be requested again or posted twice',async()=>{
+   const o=await seedPaid();assert.equal((await operations.requestRefund(buyer,o.id)).refund_status,'completed');
+   const before=postCount,beforeAttempts=refundAttempts,rows=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows;
+   assert.equal(rows.length,1);
+   const second=await operations.requestRefund(buyer,o.id);
+   assert.equal(second.refund_status,'completed');assert.equal(postCount,before);assert.equal(refundAttempts,beforeAttempts);
+   assert.equal((await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows.length,1);
+   await assert.rejects(db.query('INSERT INTO beauty_sandbox_refunds(capture_id,order_id,request_id,merchant_id,amount_cents,platform_fee_cents) VALUES($1,$2::uuid,$3::uuid,$4,$5,$6)',[rows[0].capture_id,o.id,randomUUID(),'SELLER1',1000,0]));
   });
   await t.test('platform-fee rejection persists as review with a safe diagnostic across reloads',async()=>{
    const o=await seedPaid();capabilityBlocked=true;

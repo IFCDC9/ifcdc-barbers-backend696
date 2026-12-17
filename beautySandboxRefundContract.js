@@ -1,12 +1,20 @@
+import {createRequire} from 'node:module';
 import {beautyRefundTerms} from './client/src/lib/beautyOrderPricing.js';
 import {sandboxPurchaseUnits,cents,usd} from './beautySandboxPaymentContract.js';
+const {buildCaptureRefundBody} = createRequire(import.meta.url)('./paypalRefund.cjs');
 export function refundRequestBody(row){
  const amount=Number(row.amount_cents),fee=Number(row.platform_fee_cents);
  if(!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(fee)||fee<0||fee>amount)throw Error('refund_request_invalid');
- // Omission allowed a proportional fee reversal in sandbox. Explicitly request
- // zero contribution; a capability rejection must never fall back to omission.
- return {amount:usd(amount),custom_id:row.request_id,invoice_id:row.request_id,
-   note_to_payer:'IFCDC sandbox refund',payment_instruction:{platform_fees:[{amount:usd(fee)}]}};
+ // Product refunds use the working Barbers capture-refund body: amount and note.
+ // The $2.50 buyer fee is retained by omitting payment_instruction. PayPal rejects
+ // platform_fees with PLATFORM_FEE_NOT_ENABLED when that permission is absent.
+ // A stored seller-commission refund still names the original fee and is not rewritten.
+ const body=buildCaptureRefundBody({amount:amount/100,currency:'USD',note:'IFCDC sandbox refund'});
+ body.amount=usd(amount);
+ body.custom_id=row.request_id;
+ body.invoice_id=row.request_id;
+ if(fee>0)body.payment_instruction={platform_fees:[{amount:usd(fee)}]};
+ return body;
 }
 export function verifySandboxRefund(data,row){
  const invalid=()=>{throw Error('refund_verification_failed');};
