@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+const { payPalRefundIssue, isNonRetryablePayPalRefundIssue } = createRequire(import.meta.url)('./paypalRefund.cjs');
 
 const fail = code => { const e = new Error(code); e.code=code; throw e; };
 const required = ['BEAUTY_PAYPAL_CLIENT_ID','BEAUTY_PAYPAL_CLIENT_SECRET','BEAUTY_PAYPAL_PARTNER_ID','BEAUTY_PAYPAL_BN_CODE'];
@@ -69,7 +71,8 @@ export function createBeautyPayPalProvider({config=beautyPaymentConfig(),fetchIm
       // Preserve only this known capability error; never expose arbitrary provider bodies.
       let data;try{data=await response.json();}catch{}
       const e=new Error('seller_provider_request_failed');
-      if(response.status===422&&data?.details?.some(d=>d.issue==='PLATFORM_FEE_NOT_ENABLED'))e.providerIssue='PLATFORM_FEE_NOT_ENABLED';
+      const issue=payPalRefundIssue(data);
+      if(response.status===422&&isNonRetryablePayPalRefundIssue(issue))e.providerIssue=issue;
       throw e;
     }
     return response.json();

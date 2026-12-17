@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {beautyBagTotals,beautyRefundTerms,BEAUTY_PRICING_POLICY} from '../client/src/lib/beautyOrderPricing.js';
 import {quoteBeautyOrder} from '../beautyOrderService.js';
 import {sandboxPurchaseUnits,verifySandboxOrder,usd,cents} from '../beautySandboxPaymentContract.js';
+import {createRequire} from 'node:module';
 import {sandboxRefundTargets,refundRequestBody,verifySandboxRefund} from '../beautySandboxRefundContract.js';
+const {buildCaptureRefundBody} = createRequire(import.meta.url)('../paypalRefund.cjs');
 const catalog={sellers:[{id:'a',name:'A',status:'approved'},{id:'b',name:'B',status:'approved'}],products:[{id:'one',sellerId:'a',name:'One',brand:'Test',status:'published',category:'Hair care',priceCents:1000,stock:2,fulfillment:['pickup'],pickupLocation:'Test location'},{id:'two',sellerId:'b',name:'Two',brand:'Test',status:'published',category:'Hair care',priceCents:500,stock:2,fulfillment:['pickup'],pickupLocation:'Test location'}]};
 const order=(multi=false)=>({id:'order-id',paypal_order_id:'PAYPAL1',bindings:[{sellerId:'a',merchantId:'SELLER1'},{sellerId:'b',merchantId:'SELLER2'}],quote:quoteBeautyOrder(catalog,[{productId:'one',quantity:1},...(multi?[{productId:'two',quantity:1}]:[])])});
 const captures=o=>sandboxPurchaseUnits(o,'PARTNER1').map((u,i)=>({capture_id:'CAPTURE'+i,seller_id:u.reference_id,details:{sellerId:u.reference_id,merchantId:u.payee.merchant_id,grossCents:cents(u.amount),platformFeeCents:u.payment_instruction.platform_fees?cents(u.payment_instruction.platform_fees[0].amount):0}}));
@@ -17,7 +19,15 @@ test('multi-seller allocations collect one fee and refund product proceeds only'
  assert.equal(units.reduce((n,u)=>n+cents(u.amount),0),1750);
  assert.equal(units.filter(u=>u.payment_instruction.platform_fees).length,1);
  assert.equal(targets.reduce((n,t)=>n+t.amountCents,0),1500);assert.ok(targets.every(t=>t.platformFeeCents===0));
- for(const t of targets)assert.deepEqual(refundRequestBody({amount_cents:t.amountCents,platform_fee_cents:t.platformFeeCents,request_id:'request'}).payment_instruction,{platform_fees:[{amount:usd(0)}]});
+ for(const t of targets){
+  const body=refundRequestBody({amount_cents:t.amountCents,platform_fee_cents:t.platformFeeCents,request_id:'request'});
+  const barber=buildCaptureRefundBody({amount:t.amountCents/100,currency:'USD',note:'IFCDC sandbox refund'});
+  assert.equal(body.payment_instruction,undefined);
+  assert.equal(body.amount.value,usd(t.amountCents).value);
+  assert.equal(body.amount.value,barber.amount.value);
+  assert.equal(body.note_to_payer,barber.note_to_payer);
+  assert.equal(body.custom_id,'request');
+ }
 });
 test('new capture verification accepts a seller with no commission or platform-fee leg',()=>{
  const o=order(true),units=sandboxPurchaseUnits(o,'PARTNER1');

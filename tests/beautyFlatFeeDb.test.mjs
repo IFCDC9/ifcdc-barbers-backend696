@@ -13,7 +13,7 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
  const pool={async connect(){const prior=tail;let release;tail=new Promise(r=>release=r);await prior;return {query:(...args)=>db.query(...args),release};},async query(...args){const c=await this.connect();try{return await c.query(...args);}finally{c.release();}}};
  const buyer='11111111-1111-4111-8111-111111111111';const env={BEAUTY_SANDBOX_CHECKOUT_ENABLED:'1',BEAUTY_SANDBOX_REFUNDS_ENABLED:'1'};
  const cat={sellers:['a','b'].map(id=>({id,name:id,status:'approved'})),products:['a','b'].map((id,i)=>({id,sellerId:id,name:'Test '+id,brand:'Test',status:'published',category:'Hair care',priceCents:i?500:1000,stock:30,fulfillment:['pickup'],pickupLocation:'Test location'}))};
- const orders=new Map(),refunds=new Map(),merchantByTracking=new Map();let seq=0,posts=0,lost=false,rejectSeller=null,denyZero=false,returnedFee=0;
+ const orders=new Map(),refunds=new Map(),merchantByTracking=new Map();let seq=0,posts=0,refundAttempts=0,lost=false,rejectSeller=null,denyZero=false,returnedFee=0;
  const provider={config:{configured:true,environment:'sandbox',clientId:'APP1',partnerId:'PARTNER1'},verify:async tracking=>({status:'account_authorized',merchantId:merchantByTracking.get(tracking)}),request:async(path,opt={})=>{
   if(path==='/v2/checkout/orders'){
    const old=[...orders.values()].find(o=>o.customKey===opt.requestId);if(old)return structuredClone(old);
@@ -26,11 +26,12 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
   }
   if(path.startsWith('/v2/payments/refunds/'))return structuredClone(refunds.get(path.split('/').pop()));
   if(path.endsWith('/refund')){
+   refundAttempts++;
    if(denyZero||Number(opt.body.payment_instruction?.platform_fees?.[0]?.amount.value)>0){const e=Error('seller_provider_request_failed');e.providerIssue='PLATFORM_FEE_NOT_ENABLED';throw e;}
    if(opt.merchantId===rejectSeller)throw Error('temporary_failure');
    posts++;const existing=[...refunds.values()].find(r=>r.custom_id===opt.requestId);if(existing)return structuredClone(existing);
    const capture=path.split('/')[4],unit=[...orders.values()].flatMap(o=>o.purchase_units).find(u=>u.payments?.captures.some(c=>c.id===capture));assert.ok(unit);
-   assert.equal(opt.merchantId,unit.payee.merchant_id);assert.deepEqual(opt.body.payment_instruction,{platform_fees:[{amount:usd(0)}]});
+   assert.equal(opt.merchantId,unit.payee.merchant_id);assert.equal(opt.body.payment_instruction,undefined);assert.equal(opt.body.note_to_payer,'IFCDC sandbox refund');assert.equal(opt.body.custom_id,opt.requestId);
    const response={id:'REFUND'+posts,custom_id:opt.body.custom_id,status:'COMPLETED',amount:opt.body.amount,seller_payable_breakdown:{platform_fees:[{amount:usd(returnedFee)}],net_amount:usd(cents(opt.body.amount)-returnedFee)},links:[{rel:'up',method:'GET',href:'https://api-m.sandbox.paypal.com/v2/payments/captures/'+capture}]};
    refunds.set(response.id,response);unit.payments.captures[0].status='PARTIALLY_REFUNDED';unit.payments.refunds=[{id:response.id}];
    if(lost){lost=false;throw Error('response_lost');}return structuredClone(response);
@@ -68,13 +69,13 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
    assert.equal((await ops.processRefund(buyer,o.id,true)).refund_status,'completed');assert.equal(posts,before+2);
    const rows=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows;assert.equal(rows.reduce((n,r)=>n+Number(r.amount_cents),0),1500);assert.ok(rows.every(r=>Number(r.platform_fee_cents)===0));
   });
-  await t.test('zero-contribution capability rejection stays held without an omitted-instruction fallback',async()=>{
-   const o=await paid(),before=posts,beforeStock=await stock();denyZero=true;
+  await t.test('PayPal capability rejection stays held and the capture is not posted again',async()=>{
+   const o=await paid(),before=posts,beforeAttempts=refundAttempts,beforeStock=await stock();denyZero=true;
    try{
-    assert.equal((await ops.requestRefund(buyer,o.id)).refund_status,'review_required');assert.equal(posts,before);
+    assert.equal((await ops.requestRefund(buyer,o.id)).refund_status,'review_required');assert.equal(posts,before);assert.equal(refundAttempts,beforeAttempts+1);
     const row=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows[0];
-    assert.equal(Number(row.platform_fee_cents),0);assert.equal(row.provider_refund_id,null);
-    await ops.processRefund(buyer,o.id,true);assert.equal(posts,before);
+    assert.equal(Number(row.platform_fee_cents),0);assert.equal(row.provider_refund_id,null);assert.equal(row.result.issue,'PLATFORM_FEE_NOT_ENABLED');
+    await ops.processRefund(buyer,o.id,true);assert.equal(posts,before);assert.equal(refundAttempts,beforeAttempts+1);
     assert.equal((await db.query('SELECT request_id FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows[0].request_id,row.request_id);
     await assert.rejects(ops.restock(buyer,o.id));assert.equal(await stock(),beforeStock);
    }finally{denyZero=false;}
