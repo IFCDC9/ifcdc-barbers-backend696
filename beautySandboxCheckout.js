@@ -1,4 +1,4 @@
-import {beautyRefundTerms} from './client/src/lib/beautyOrderPricing.js';
+import {beautyRefundTerms,reconciledFeeAmounts} from './client/src/lib/beautyOrderPricing.js';
 import {PUBLIC_REFUND_ISSUES} from './beautySandboxRefundContract.js';
 import { randomUUID } from 'node:crypto';
 import { basketFingerprint } from './beautyOrderDrafts.js';
@@ -7,8 +7,14 @@ import { sandboxPurchaseUnits,verifySandboxOrder,safeSandboxApprovalLink } from 
 export function assertSandboxCheckout(provider,env=process.env){
   if(env.BEAUTY_SANDBOX_CHECKOUT_ENABLED!=='1'||!provider.config.configured||provider.config.environment!=='sandbox')throw Error('sandbox_checkout_disabled');
 }
+const REFUND_VIEW_COLUMNS=`o.*,
+ (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'retainedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS retained_platform_fee_cents,
+ (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'returnedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS returned_platform_fee_cents,
+ (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.result->>'issue' IS NOT NULL AND COALESCE((r.result->>'feeReconciled')::boolean,false)=false LIMIT 1) AS refund_issue`;
 export function publicSandboxOrder(row){
-  return {...(row.quote?beautyRefundTerms(row.quote):{}),id:row.id,status:row.status,quote:row.quote,expiresAt:row.expires_at,createdAt:row.created_at,refundStatus:row.refund_status || 'none',refundIssue:PUBLIC_REFUND_ISSUES.has(row.refund_issue)?row.refund_issue:null,fulfillmentStatus:row.fulfillment_status || 'processing',paymentReview:row.payment_review === true,inventoryRestocked:row.inventory_restocked === true,
+  const terms=row.quote?beautyRefundTerms(row.quote):{};
+  const fees=reconciledFeeAmounts(row);
+  return {...terms,...fees,id:row.id,status:row.status,quote:row.quote,expiresAt:row.expires_at,createdAt:row.created_at,refundStatus:row.refund_status || 'none',refundIssue:PUBLIC_REFUND_ISSUES.has(row.refund_issue)?row.refund_issue:null,fulfillmentStatus:row.fulfillment_status || 'processing',paymentReview:row.payment_review === true,inventoryRestocked:row.inventory_restocked === true,merchandiseReturned:row.merchandise_returned === true,
     approvalUrl:row.status==='paypal_created'?row.approval_url:null,sandbox:true};
 }
 function orderMerchantId(row){
@@ -85,9 +91,9 @@ export function createSandboxCheckout({pool,provider,env=process.env,customerRet
         await saveCatalog(c,cat);await event(c,r.rows[0].id,'stock_reserved');return r.rows[0];
       });
     },
-    async list(buyer){assertEnabled();const r=await pool.query("SELECT o.*, (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.status='review_required' AND r.result->>'issue' IS NOT NULL LIMIT 1) AS refund_issue FROM beauty_sandbox_orders o WHERE buyer_id=$1::uuid AND partner_client_id=$2 AND partner_id=$3 ORDER BY created_at DESC LIMIT 20",[buyer,...scope]);return r.rows;},
-    async read(buyer,id){assertEnabled();return tx(c=>lock(c,buyer,id));},
-    async listForFounder(){assertEnabled();return (await pool.query("SELECT o.*, (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.status='review_required' AND r.result->>'issue' IS NOT NULL LIMIT 1) AS refund_issue FROM beauty_sandbox_orders o WHERE partner_client_id=$1 AND partner_id=$2 ORDER BY created_at DESC LIMIT 100",scope)).rows;},
+    async list(buyer){assertEnabled();const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE buyer_id=$1::uuid AND partner_client_id=$2 AND partner_id=$3 ORDER BY created_at DESC LIMIT 20`,[buyer,...scope]);return r.rows;},
+    async read(buyer,id){assertEnabled();const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE id=$1::uuid AND buyer_id=$2::uuid AND partner_client_id=$3 AND partner_id=$4`,[id,buyer,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0];},
+    async listForFounder(){assertEnabled();return (await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE partner_client_id=$1 AND partner_id=$2 ORDER BY created_at DESC LIMIT 100`,scope)).rows;},
     async ownerForFounder(id){assertEnabled();const r=await pool.query('SELECT buyer_id FROM beauty_sandbox_orders WHERE id=$1::uuid AND partner_client_id=$2 AND partner_id=$3',[id,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0].buyer_id;},
     async prepare(buyer,id){
       assertEnabled();return tx(async c=>{

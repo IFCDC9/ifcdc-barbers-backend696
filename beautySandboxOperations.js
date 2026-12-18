@@ -4,11 +4,15 @@ import {assertSandboxCheckout} from './beautySandboxCheckout.js';
 import {verifySandboxOrder} from './beautySandboxPaymentContract.js';
 import {refundRequestBody,verifySandboxRefund,sandboxRefundTargets,PUBLIC_REFUND_ISSUES} from './beautySandboxRefundContract.js';
 const {isNonRetryablePayPalRefundIssue} = createRequire(import.meta.url)('./paypalRefund.cjs');
+function storedRefundResult(row){
+ try{return typeof row?.result==='string'?JSON.parse(row.result):row?.result||null;}catch{return null;}
+}
 function storedRefundIssue(row){
- try{
-  const result=typeof row.result==='string'?JSON.parse(row.result):row.result;
-  return typeof result?.issue==='string'?result.issue:null;
- }catch{return null;}
+ const result=storedRefundResult(row);
+ return typeof result?.issue==='string'?result.issue:null;
+}
+function feeReconciled(row){
+ return row?.status==='completed'&&storedRefundResult(row)?.feeReconciled===true;
 }
 export function createSandboxOperations({pool,provider,env=process.env}){
  const scope=[provider.config.clientId,provider.config.partnerId];
@@ -25,7 +29,7 @@ export function createSandboxOperations({pool,provider,env=process.env}){
    catch(e){return {httpStatus:null,debugId:null,issue:e.providerIssue||null,body:null,error:e.message};}
  }
  async function checkRefund(c,row,remote,meta={}){
-   let result;try{result=verifySandboxRefund(remote,row,meta.capture);}catch{result={status:'review_required',issue:'refund_verification_failed'};}
+   let result;try{result=verifySandboxRefund(remote,row,meta.capture,{originalPlatformFeeCents:meta.originalPlatformFeeCents,captureGrossCents:meta.captureGrossCents});}catch{result={status:'review_required',issue:'refund_verification_failed'};}
    let requestBody=null;try{requestBody=refundRequestBody(row);}catch{requestBody=null;}
    const saved={...result,httpStatus:Number.isInteger(meta.httpStatus)?meta.httpStatus:null,debugId:typeof meta.debugId==='string'?meta.debugId:null,captureHttpStatus:Number.isInteger(meta.captureHttpStatus)?meta.captureHttpStatus:null,captureStatus:typeof meta.capture?.status==='string'?meta.capture.status:null,requestBody};
    // Even a malformed refund response with a returned ID is never blindly retried as a new refund.
@@ -39,8 +43,11 @@ export function createSandboxOperations({pool,provider,env=process.env}){
    const targets=sandboxRefundTargets(order,caps,provider.config.partnerId);
    const status=rows.length===caps.length&&rows.length>0&&total===targets.reduce((n,t)=>n+t.amountCents,0)&&rows.every(r=>r.status==='completed'&&targets.some(t=>t.captureId===r.capture_id&&t.amountCents===Number(r.amount_cents)&&t.platformFeeCents===Number(r.platform_fee_cents)))?'completed':rows.some(r=>r.status==='review_required')?'review_required':'pending';
    const r=await c.query("UPDATE beauty_sandbox_orders SET refund_status=$2,fulfillment_status='halted' WHERE id=$1::uuid RETURNING *",[order.id,status]);
-   const issue=rows.map(x=>x.result?.issue).find(i=>PUBLIC_REFUND_ISSUES.has(i))||null;
-   await event(c,order.id,'refund_'+status);return {...r.rows[0],refund_issue:issue};
+   const parsed=rows.map(row=>({...row,result:storedRefundResult(row)}));
+   const issue=parsed.map(x=>x.result?.issue).find(i=>PUBLIC_REFUND_ISSUES.has(i))||null;
+   const feeReady=parsed.length>0&&parsed.every(feeReconciled);
+   const sum=key=>feeReady?parsed.reduce((n,row)=>n+Number(row.result[key]),0):null;
+   await event(c,order.id,'refund_'+status);return {...r.rows[0],refund_issue:issue,retained_platform_fee_cents:sum('retainedPlatformFeeCents'),returned_platform_fee_cents:sum('returnedPlatformFeeCents')};
  }
  return {
   async requestRefund(buyer,id){
@@ -51,7 +58,7 @@ export function createSandboxOperations({pool,provider,env=process.env}){
     const caps=(await c.query('SELECT * FROM beauty_sandbox_captures WHERE order_id=$1::uuid',[id])).rows;
     if(!caps.length||caps.reduce((n,c)=>n+c.details.grossCents,0)!==order.quote.totalBeforeTaxShippingCents)throw Error('verified_payment_required');
     for(const cap of sandboxRefundTargets(order,caps,provider.config.partnerId))await c.query('INSERT INTO beauty_sandbox_refunds(capture_id,order_id,request_id,merchant_id,amount_cents,platform_fee_cents) VALUES($1,$2::uuid,$3::uuid,$4,$5,$6)',[cap.captureId,id,randomUUID(),cap.merchantId,cap.amountCents,cap.platformFeeCents]);
-    await c.query("UPDATE beauty_sandbox_orders SET refund_status='requested',fulfillment_status='halted' WHERE id=$1::uuid",[id]);await event(c,id,order.quote.pricingPolicy==='flat_buyer_fee_v2'?'product_refund_requested_fee_retained':'full_refund_requested');
+    await c.query("UPDATE beauty_sandbox_orders SET refund_status='requested',fulfillment_status='halted' WHERE id=$1::uuid",[id]);await event(c,id,order.quote.pricingPolicy==='flat_buyer_fee_v2'?'product_refund_requested_proportional_fee':'full_refund_requested');
    });
    return this.processRefund(buyer,id,true);
   },
@@ -59,12 +66,17 @@ export function createSandboxOperations({pool,provider,env=process.env}){
    assertEnabled();if(submit&&env.BEAUTY_SANDBOX_REFUNDS_ENABLED!=='1')throw Error('sandbox_refunds_disabled');
    return tx(async c=>{
     const order=await lock(c,buyer,id);if(order.refund_status==='none')throw Error('refund_not_requested');
-    if(['completed','external_review'].includes(order.refund_status))return order;
+    if(order.refund_status==='external_review')return order;
     const refunds=(await c.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid ORDER BY capture_id',[id])).rows;
+    const storedCaps=(await c.query('SELECT * FROM beauty_sandbox_captures WHERE order_id=$1::uuid',[id])).rows;
+    if(order.refund_status==='completed'&&refunds.length&&refunds.every(feeReconciled))return refundSummary(c,order);
     for(const row of refunds){
-      if(row.status==='completed')continue;
+      if(feeReconciled(row))continue;
       let remote,meta={};
       try{
+       const stored=storedCaps.find(cap=>cap.capture_id===row.capture_id);
+       meta.originalPlatformFeeCents=Number(stored?.details?.platformFeeCents);
+       meta.captureGrossCents=Number(stored?.details?.grossCents);
        const captureRead=await readPayPal('/v2/payments/captures/'+encodeURIComponent(row.capture_id),row.merchant_id);
        meta.capture=captureRead.body;meta.captureHttpStatus=captureRead.httpStatus;
        if(row.provider_refund_id){
@@ -81,7 +93,7 @@ export function createSandboxOperations({pool,provider,env=process.env}){
          if(read.body?.custom_id===row.request_id){remote=read.body;meta={...meta,httpStatus:read.httpStatus,debugId:read.debugId};break;}
         }
         // Recheck never posts. A new refund is only possible for a still-open, retryable row.
-        if(!remote&&submit&&row.status!=='review_required'&&!isNonRetryablePayPalRefundIssue(storedRefundIssue(row))){
+        if(!remote&&submit&&row.status!=='review_required'&&row.status!=='completed'&&!isNonRetryablePayPalRefundIssue(storedRefundIssue(row))){
          if(Date.now()-new Date(row.created_at).getTime()>30*60*1000)throw Error('refund_retry_window_expired');
          // Refuse to refund again if the capture already has another refund or a non-completed state.
          const cap=unit?.payments?.captures?.find(x=>x.id===row.capture_id);
@@ -127,9 +139,22 @@ export function createSandboxOperations({pool,provider,env=process.env}){
     const r=await c.query('UPDATE beauty_sandbox_orders SET fulfillment_status=$2 WHERE id=$1::uuid RETURNING *',[id,target]);await event(c,id,'pickup_'+target);return r.rows[0];
    });
   },
+  async confirmReturn(buyer,id){
+   assertEnabled();return tx(async c=>{
+    const order=await lock(c,buyer,id);if(order.refund_status!=='completed')throw Error('verified_full_refund_required');
+    const rows=(await c.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[id])).rows;
+    if(!rows.length||!rows.every(feeReconciled))throw Error('platform_fee_unverified');
+    if(order.merchandise_returned)return order;
+    const r=await c.query('UPDATE beauty_sandbox_orders SET merchandise_returned=true WHERE id=$1::uuid RETURNING *',[id]);
+    await event(c,id,'returned_merchandise_confirmed');return r.rows[0];
+   });
+  },
   async restock(buyer,id){
    assertEnabled();return tx(async c=>{
     const order=await lock(c,buyer,id);if(order.refund_status!=='completed')throw Error('verified_full_refund_required');
+    const rows=(await c.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[id])).rows;
+    if(!rows.length||!rows.every(feeReconciled))throw Error('platform_fee_unverified');
+    if(!order.merchandise_returned)throw Error('returned_merchandise_required');
     if(order.inventory_restocked)return order;
     const result=await c.query('SELECT catalog FROM beauty_catalog_state WHERE id=1 FOR UPDATE'),cat=result.rows[0]?.catalog;if(!cat)throw Error('inventory_review_required');
     for(const l of order.quote.lines){const p=cat.products.find(p=>p.id===l.productId&&p.sellerId===l.sellerId);if(!p||!Number.isSafeInteger(p.stock+l.quantity))throw Error('inventory_review_required');p.stock+=l.quantity;}

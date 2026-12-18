@@ -16,6 +16,7 @@ test('public order exposes only the allowlisted refund diagnostic',()=>{
  assert.equal(publicSandboxOrder({refund_issue:'private provider response'}).refundIssue,null);
  assert.equal(publicSandboxOrder({refund_issue:'platform_fee_retention_unverified'}).refundIssue,'platform_fee_retention_unverified');
  assert.equal(publicSandboxOrder({refund_issue:'platform_fee_reversed'}).refundIssue,'platform_fee_reversed');
+ assert.equal(publicSandboxOrder({refund_issue:'platform_fee_not_proportional'}).refundIssue,'platform_fee_not_proportional');
  assert.equal(publicSandboxOrder({refund_issue:'amount_mismatch'}).refundIssue,'amount_mismatch');
 });
 test('the founder retry button is limited to an open refund request',async()=>{

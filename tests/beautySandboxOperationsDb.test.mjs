@@ -63,6 +63,8 @@ test('sandbox refunds, pickup and webhook PostgreSQL integration',{skip:!runDb},
    await assert.rejects(operations.requestRefund(other,o.id),/not_found/);
    const [a,b]=await Promise.all([operations.requestRefund(buyer,o.id),operations.requestRefund(buyer,o.id)]);assert.equal(a.refund_status,'completed');assert.equal(b.refund_status,'completed');assert.equal(postCount,before+1);assert.equal(await stock(),beforeStock);
    await assert.rejects(operations.fulfillment(buyer,o.id,'ready'),/verified_payment_required/);
+   await assert.rejects(operations.restock(buyer,o.id),/returned_merchandise_required/);
+   await operations.confirmReturn(buyer,o.id);await operations.confirmReturn(buyer,o.id);
    await operations.restock(buyer,o.id);await operations.restock(buyer,o.id);assert.equal(await stock(),beforeStock+1);
   });
   await t.test('a lost refund response is recovered by its immutable custom ID without another POST',async()=>{
