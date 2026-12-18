@@ -3,6 +3,7 @@ ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS refund_status text NO
 ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS fulfillment_status text NOT NULL DEFAULT 'processing' CHECK(fulfillment_status IN ('processing','ready','collected','halted'));
 ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS payment_review boolean NOT NULL DEFAULT false;
 ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS inventory_restocked boolean NOT NULL DEFAULT false;
+ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS merchandise_returned boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS beauty_sandbox_refunds (
  capture_id text PRIMARY KEY REFERENCES beauty_sandbox_captures(capture_id),
  order_id uuid NOT NULL REFERENCES beauty_sandbox_orders(id),

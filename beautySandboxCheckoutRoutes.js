@@ -14,7 +14,7 @@ export function createSandboxCheckoutRouter({getPool=getDbPool,provider=createBe
   const webhooks=()=>createSandboxWebhookStore({pool:getPool(),provider,env});
   const service=()=>createSandboxCheckout({pool:getPool(),provider,env});
   function error(res,e){
-    const known=['sandbox_refunds_disabled','verified_payment_required','verified_full_refund_required','invalid_fulfillment_state','invalid_fulfillment_transition','refund_not_requested','refund_verification_failed','seller_provider_request_failed','seller_provider_auth_failed','payment_verification_failed','invalid_approval_link','payment_status_unknown','invalid_request_key','Invalid basket','order_key_conflict','sandbox_limit_100_usd','sandbox_pickup_only','too_many_sellers','seller_not_authorized','sandbox_order_expired','paypal_approval_required','capture_must_be_reconciled','inventory_review_required','unexpected_capture_requires_review'];
+    const known=['sandbox_refunds_disabled','verified_payment_required','verified_full_refund_required','platform_fee_unverified','returned_merchandise_required','invalid_fulfillment_state','invalid_fulfillment_transition','refund_not_requested','refund_verification_failed','seller_provider_request_failed','seller_provider_auth_failed','payment_verification_failed','invalid_approval_link','payment_status_unknown','invalid_request_key','Invalid basket','order_key_conflict','sandbox_limit_100_usd','sandbox_pickup_only','too_many_sellers','seller_not_authorized','sandbox_order_expired','paypal_approval_required','capture_must_be_reconciled','inventory_review_required','unexpected_capture_requires_review'];
     if(e.message==='sandbox_order_not_found')return res.status(404).json({error:e.message});
     if(known.includes(e.message))return res.status(409).json({error:e.message});
     return res.status(503).json({error:'sandbox_checkout_unavailable'});
@@ -27,10 +27,10 @@ export function createSandboxCheckoutRouter({getPool=getDbPool,provider=createBe
     try{res.json(await webhooks().retry(req.params.eventId));}catch(e){error(res,e);}
   });
   router.post('/:id/:action',async(req,res)=>{
-    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)||!['prepare','capture','retryCapture','reconcile','cancel','refund','refundCheck','refundRetry','ready','collected','restock'].includes(req.params.action))return res.status(404).json({error:'sandbox_order_not_found'});
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)||!['prepare','capture','retryCapture','reconcile','cancel','refund','refundCheck','refundRetry','ready','collected','confirmReturn','restock'].includes(req.params.action))return res.status(404).json({error:'sandbox_order_not_found'});
     try{
       const a=req.params.action,id=req.params.id,buyer=await service().ownerForFounder(id);
-      const order=a==='refund'?await operations().requestRefund(buyer,id):a==='refundCheck'?await operations().processRefund(buyer,id,false):a==='refundRetry'?await operations().processRefund(buyer,id,true):['ready','collected'].includes(a)?await operations().fulfillment(buyer,id,a):a==='restock'?await operations().restock(buyer,id):await service()[a](buyer,id);
+      const order=a==='refund'?await operations().requestRefund(buyer,id):a==='refundCheck'?await operations().processRefund(buyer,id,false):a==='refundRetry'?await operations().processRefund(buyer,id,true):['ready','collected'].includes(a)?await operations().fulfillment(buyer,id,a):a==='confirmReturn'?await operations().confirmReturn(buyer,id):a==='restock'?await operations().restock(buyer,id):await service()[a](buyer,id);
       res.json({order:publicSandboxOrder(order)});
     }catch(e){error(res,e);}
   });

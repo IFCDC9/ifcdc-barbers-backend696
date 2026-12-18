@@ -17,6 +17,7 @@ test('sandbox refunds, pickup and webhook PostgreSQL integration',{skip:!runDb},
  const remotes=new Map(),refunds=new Map(),keys=new Map();let seq=0,refundSeq=0,postCount=0,refundAttempts=0,loseResponse=false,feeProof=true,providerAllowed=true,readFailures=0,rejectCapture=null,capabilityBlocked=false,restrictedIssue=null;
  const provider={config:{configured:true,environment:'sandbox',clientId:'partner-app',partnerId:'PARTNER1'},verify:async()=>({status:'account_authorized',merchantId:'SELLER1'}),request:async(path,o={})=>{
    if(path.startsWith('/v2/checkout/orders/')){if(readFailures){readFailures--;throw Error('temporary_network_failure');}return structuredClone(remotes.get(path.split('/').pop()) || null);}
+   if(/^\/v2\/payments\/captures\/[^/]+$/.test(path)){const id=decodeURIComponent(path.split('/').pop());const capture=[...remotes.values()].flatMap(o=>o.purchase_units||[]).flatMap(u=>u.payments?.captures||[]).find(c=>c.id===id);return capture?structuredClone(capture):null;}
    if(path.startsWith('/v2/payments/refunds/'))return structuredClone(refunds.get(path.split('/').pop()) || null);
    if(path.endsWith('/refund')&&o.method==='POST'){
     refundAttempts++;
@@ -62,6 +63,8 @@ test('sandbox refunds, pickup and webhook PostgreSQL integration',{skip:!runDb},
    await assert.rejects(operations.requestRefund(other,o.id),/not_found/);
    const [a,b]=await Promise.all([operations.requestRefund(buyer,o.id),operations.requestRefund(buyer,o.id)]);assert.equal(a.refund_status,'completed');assert.equal(b.refund_status,'completed');assert.equal(postCount,before+1);assert.equal(await stock(),beforeStock);
    await assert.rejects(operations.fulfillment(buyer,o.id,'ready'),/verified_payment_required/);
+   await assert.rejects(operations.restock(buyer,o.id),/returned_merchandise_required/);
+   await operations.confirmReturn(buyer,o.id);await operations.confirmReturn(buyer,o.id);
    await operations.restock(buyer,o.id);await operations.restock(buyer,o.id);assert.equal(await stock(),beforeStock+1);
   });
   await t.test('a lost refund response is recovered by its immutable custom ID without another POST',async()=>{

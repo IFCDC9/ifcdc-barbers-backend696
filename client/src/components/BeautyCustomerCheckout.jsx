@@ -1,4 +1,4 @@
-import {BEAUTY_PRICING_POLICY} from '../lib/beautyOrderPricing.js';
+import {BEAUTY_PRICING_POLICY,customerRefundLabel} from '../lib/beautyOrderPricing.js';
 import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {apiUrl,fetchWithTimeout} from '../lib/api.js';
@@ -58,15 +58,17 @@ export default function BeautyCustomerCheckout({items}){
   <h3>Checkout &amp; my orders</h3>
   <p>Real customer payments are not open yet.</p>
   {!token?<p><Link to="/login">Sign in</Link> to view your orders.</p>:<>
-   {eligible&&<div className="beauty-customer-checkout__notice"><strong>Sandbox trial · test money only</strong><p>Pickup only. Maximum $100 including one $2.50 buyer platform fee. No seller commission. Product refunds exclude the platform fee. Tax and shipping are simulated as zero. Use a separate PayPal sandbox buyer account. Your app sign-in stays the same.</p><p>Reserving holds stock for this order. An expired reservation must be explicitly cancelled before stock is released.</p></div>}
+   {eligible&&<div className="beauty-customer-checkout__notice"><strong>Sandbox trial · test money only</strong><p>Pickup only. Maximum $100 including one $2.50 buyer platform fee. No seller commission. A product refund returns the product price. PayPal reverses a proportional share of the $2.50 platform fee, and IFCDC retains the remainder. Tax and shipping are simulated as zero. Use a separate PayPal sandbox buyer account. Your app sign-in stays the same.</p><p>Reserving holds stock for this order. An expired reservation must be explicitly cancelled before stock is released.</p></div>}
    <fieldset disabled={busy}>
-    {eligible&&<><label><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/> I understand the $2.50 platform fee is retained if products are refunded.</label><button type="button" disabled={!items.length||!accepted} onClick={()=>run('reserve')}>Reserve test order from bag</button></>}
+    {eligible&&<><label><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/> I understand a product refund returns the product price, and PayPal reverses a proportional share of the $2.50 platform fee.</label><button type="button" disabled={!items.length||!accepted} onClick={()=>run('reserve')}>Reserve test order from bag</button></>}
     <button type="button" onClick={()=>run('list')}>Refresh my test orders</button>
     {orders.map(o=><article key={o.id}>
-     <h4>Test order {o.id.slice(0,8)}</h4><p>{labels[o.status]||'Status unavailable'} · Pickup: {o.pickupStatus} · Refund: {o.refundStatus}</p>
-     {(o.reviewRequired||o.refundStatus!=='none'||o.pickupStatus==='halted')&&<p>Order on hold. Contact the store before pickup.</p>}
+     <h4>Test order {o.id.slice(0,8)}</h4><p>{labels[o.status]||'Status unavailable'} · Pickup: {o.pickupStatus} · {customerRefundLabel(o.refundStatus)}</p>
+     {o.refundStatus==='completed'&&<p>{Number.isInteger(o.retainedPlatformFeeCents)&&Number.isInteger(o.returnedPlatformFeeCents)?`Refund completed: ${money(o.refundAmountCents)}. Platform fee retained: ${money(o.retainedPlatformFeeCents)}. PayPal returned ${money(o.returnedPlatformFeeCents)} of the ${money(o.originalPlatformFeeCents)} fee.`:'Refund completed. The retained platform fee is not confirmed yet.'} Pickup stays halted.</p>}
+     {o.refundStatus==='review_required'&&<p>The refund is under review. Pickup stays halted.</p>}
+     {o.refundStatus!=='completed'&&o.refundStatus!=='review_required'&&(o.reviewRequired||o.refundStatus!=='none'||o.pickupStatus==='halted')&&<p>Order on hold. Contact the store before pickup.</p>}
      <ul>{o.quote.lines.map(l=><li key={l.productId}>{l.name} × {l.quantity}<br/>Pickup location: {l.pickupLocation||'Confirm with the store'}</li>)}</ul>
-     <p>Products {money(o.quote.subtotalCents)} · buyer fee {money(o.quote.platformFeeCents)}</p><strong>Test total {money(o.quote.totalCents)}</strong><p>{o.retainedPlatformFeeCents>0?`Product refund amount: ${money(o.refundAmountCents)}. Platform fee retained: ${money(o.retainedPlatformFeeCents)}.`:"Historical order: original pricing and full-payment refund terms retained."}</p>
+     <p>Products {money(o.quote.subtotalCents)} · buyer fee {money(o.quote.platformFeeCents)}</p><strong>Test total {money(o.quote.totalCents)}</strong><p>{o.platformFeeTreatment==='paypal_proportional'?`Product refund amount: ${money(o.refundAmountCents)}. A product refund returns the product price. PayPal reverses a proportional share of the ${money(o.originalPlatformFeeCents)} platform fee. IFCDC retains the remainder after PayPal confirms it.`:"Historical order: original pricing and full-payment refund terms retained."}</p>
      {['reserved','paypal_created'].includes(o.status)&&<p>Reservation expires {new Date(o.expiresAt).toLocaleString()}</p>}
      {eligible&&o.status==='reserved'&&<button type="button" onClick={()=>run('prepare',o.id)}>Continue to test payment</button>}
      {eligible&&o.status==='paypal_created'&&<>{o.approvalUrl&&<p><a href={o.approvalUrl}>Approve test payment on PayPal</a></p>}<button type="button" onClick={()=>run('capture',o.id)}>Verify and complete test payment</button></>}
