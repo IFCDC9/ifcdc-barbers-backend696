@@ -1,6 +1,6 @@
 # Beauty Supply production release candidate
 
-Sandbox certification of the previous zero-commission model is accepted. The Founder has accepted the revised model: one $2.50 buyer platform fee plus a 5% seller commission. This revision prepares production activation and leaves live payments closed. `BEAUTY_LIVE_CHECKOUT_ENABLED` stays unset. Do not switch `BEAUTY_PAYPAL_ENV` to live, and do not reuse booking `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENV`, or `PAYPAL_WEBHOOK_ID`.
+The Founder has accepted the 5% seller-commission sandbox certification. Order `60c7b74d-fd09-4f65-8e18-0498b77bdf0b` completed payment, commission allocation, proportional refund reconciliation, merchandise confirmation, and one inventory restock on d8ui commit `99a80a35`. Live payments remain closed. `BEAUTY_LIVE_CHECKOUT_ENABLED` stays unset. Do not switch `BEAUTY_PAYPAL_ENV` to live, and do not reuse booking `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENV`, or `PAYPAL_WEBHOOK_ID`. No additional sandbox transactions are required for this certification.
 
 ## Certified sandbox safeguards kept
 
@@ -53,20 +53,28 @@ Do not apply `beauty-sandbox-operations.sql`, `beauty-order-drafts.sql`, `beauty
 
 The current production Barbers catalog still lists sandbox test products and `checkoutEnabled: false`. After `BEAUTY_DATABASE_URL` is set, production Beauty catalog reads the dedicated database. Replace that catalog with real inventory before any live enablement.
 
-## d8ui sandbox deployment
+## Certified 5% sandbox order
 
-Auto-deploy on d8ui is disabled. After Founder approval of this candidate:
+Read-only verification on 18 Dec 2026, d8ui `99a80a35`:
 
-1. Manually deploy `beauty/production-release-candidate` to `ifcdc-barbers-backend696-d8ui` only.
-2. Confirm `/api/deploy-info` shows the new commit.
-3. Confirm the certified product stock remains 1 and order a4454460 is unchanged.
-4. Certify one new $10 order under the 5% model: buyer pays $12.50, capture records $2.50 buyer fee and $0.50 commission, Founder settlement shows gross, commission, processing, and net.
+- Order `60c7b74d-fd09-4f65-8e18-0498b77bdf0b` is paid under `buyer_fee_seller_commission_v1`
+- Products $10.00, buyer fee $2.50, seller commission $0.50, capture $12.50, IFCDC platform amount $3.00
+- Seller settlement: gross $10.00, commission $0.50, processing $0.93, net $8.57
+- Product refund $10.00 completed; PayPal returned $2.40 of the $3.00 platform amount and IFCDC retained $0.60
+- Returned merchandise confirmed; inventory restocked once; catalog stock is 1
+- Historical order `a4454460-0f5b-49e5-87f5-b2f4b240c24a` remains paid, refunded, restocked, with $2.00 returned and $0.50 retained
+- Order `d5932177-1c5b-410c-9c4e-3d175370ff60` remains paid with refund pending and was not retried
+- Live checkout remains closed; d8ui checkout-config reports sandbox and simulated zero tax
 
-Do not deploy this candidate to production from this revision.
+Do not deploy this candidate to production from this revision. Do not create another sandbox order for this certification.
 
 ## PayPal live capabilities
 
-Sandbox certification proved proportional platform-fee reversal when the refund omits `payment_instruction`. Public PayPal documentation still requires Marketplace/Platforms enablement for `platform_fees`. Live credentials were not used in this revision, Render Environment was not opened, and no new PayPal credentials or permissions were requested. A Founder-approved live check of seller authorization, partner fee, refund, and webhook verification is still required after the existing live Beauty app credentials are confirmed.
+Sandbox certification proved capture with a $3.00 partner fee and proportional reversal of $2.40 on the $10 product refund. Public PayPal documentation still requires Marketplace/Platforms enablement for `platform_fees` and fee refunds. d8ui currently reports dedicated Beauty credentials configured in sandbox, with live checkout closed. Live credentials were not used, Render Environment was not opened, and no new PayPal credentials or permissions were requested. A Founder-approved live check of seller authorization, partner fee, refund, and webhook verification is still required on the existing live Beauty app.
+
+## Webhook verification
+
+The d8ui Beauty webhook endpoint rejects unsigned deliveries with `webhook_not_verified`. The Founder sandbox webhook log for the current partner scope currently lists 0 stored events. Live webhook verification still requires a live Beauty webhook ID in `BEAUTY_PAYPAL_WEBHOOK_ID`, a production or approved live host URL, and a signed PayPal delivery. Do not reuse the booking webhook ID.
 
 ## Production configuration checklist
 
@@ -79,10 +87,12 @@ Sandbox certification proved proportional platform-fee reversal when the refund 
 - [ ] Live seller onboarding verified for each production seller
 - [ ] Live partner fee, refund, and webhook capabilities confirmed on the existing Beauty app
 - [ ] `BEAUTY_PAYPAL_WEBHOOK_ID` set to the live Beauty webhook
-- [ ] `BEAUTY_TAX_MODE=configured_bps` and `BEAUTY_TAX_BPS` configured
+- [ ] `BEAUTY_TAX_MODE=configured_bps` and `BEAUTY_TAX_BPS` configured from the Founder-approved rate
 - [ ] Linux GitHub Actions regression green
-- [ ] d8ui certification of one new 5% commission order completed
+- [x] d8ui certification of one new 5% commission order completed
 - [ ] `BEAUTY_LIVE_CHECKOUT_ENABLED=1` only after final Founder release approval
+
+Production remains on `e80e8254`. The production catalog still lists sandbox test products with stock 0. After `BEAUTY_DATABASE_URL` is set, replace that catalog with real inventory before live enablement. Tax stays unset until the Founder provides the approved basis-point rate.
 
 ## Release rule
 
