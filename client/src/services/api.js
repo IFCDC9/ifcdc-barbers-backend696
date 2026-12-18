@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL, PRODUCTION_API_ORIGIN } from "../config/api.js";
+import { isD8uiHost, isD8uiOrigin } from "../lib/sessionApiOrigin.js";
 import { resolveStyleImageUrl } from "../lib/styleImageUrl.js";
 import { emitScheduleUpdated } from "../lib/scheduleEvents.js";
 import { getAdminAuthHeaders, getAdminKeyHeadersOnly, getStoredToken } from "../lib/authHeaders.js";
@@ -239,6 +240,11 @@ export async function resetPassword({ token, newPassword }) {
 
 export function getApiBase() {
   const raw = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE;
+  if (typeof window !== "undefined" && isD8uiHost(window.location?.hostname)) {
+    const configured = raw !== undefined && raw !== null ? String(raw).trim() : "";
+    if (configured && isD8uiOrigin(configured)) return configured.replace(/\/$/, "");
+    return "";
+  }
   if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
     return String(raw).replace(/\/$/, "");
   }
