@@ -55,6 +55,7 @@ import { expireStaleRewardReservations, seedDefaultRewardsIfEmpty } from "./loya
 import { createHubSpotRouter } from "./hubspotRoutes.js";
 import { ensureHubSpotSchema } from "./hubspotMigrations.js";
 import { createBeautyRouter } from "./beautyRoutes.js";
+import { mountBeautySandboxClient } from "./beautySandboxClientServe.js";
 import { createAdminShopsRouter } from "./adminShopsRoutes.js";
 import { createManagementTeamRouter } from "./managementTeamRoutes.js";
 import { ensureManagementTeamSchema } from "./managementTeamMigrations.js";
@@ -1590,6 +1591,15 @@ async function startServer() {
     }
   } catch (e) {
     console.error("[boot] Supabase storage check failed:", e?.message || e);
+  }
+
+  const spa = mountBeautySandboxClient(app);
+  if (spa.enabled && spa.clientBuildReady) {
+    console.log(`[boot] d8ui sandbox client: serving ${spa.distDir} (SPA including /login, /beauty-supply, and /admin/beauty-supply)`);
+  } else if (spa.enabled) {
+    console.warn("[boot] d8ui sandbox client enabled but client/dist/index.html missing — keeping JSON 404 catch-all");
+  } else {
+    console.log("[boot] beauty sandbox SPA off (JSON 404 catch-all)");
   }
 
   app.use((req, res) => {
