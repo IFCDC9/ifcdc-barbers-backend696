@@ -17,6 +17,7 @@ test('sandbox refunds, pickup and webhook PostgreSQL integration',{skip:!runDb},
  const remotes=new Map(),refunds=new Map(),keys=new Map();let seq=0,refundSeq=0,postCount=0,refundAttempts=0,loseResponse=false,feeProof=true,providerAllowed=true,readFailures=0,rejectCapture=null,capabilityBlocked=false,restrictedIssue=null;
  const provider={config:{configured:true,environment:'sandbox',clientId:'partner-app',partnerId:'PARTNER1'},verify:async()=>({status:'account_authorized',merchantId:'SELLER1'}),request:async(path,o={})=>{
    if(path.startsWith('/v2/checkout/orders/')){if(readFailures){readFailures--;throw Error('temporary_network_failure');}return structuredClone(remotes.get(path.split('/').pop()) || null);}
+   if(/^\/v2\/payments\/captures\/[^/]+$/.test(path)){const id=decodeURIComponent(path.split('/').pop());const capture=[...remotes.values()].flatMap(o=>o.purchase_units||[]).flatMap(u=>u.payments?.captures||[]).find(c=>c.id===id);return capture?structuredClone(capture):null;}
    if(path.startsWith('/v2/payments/refunds/'))return structuredClone(refunds.get(path.split('/').pop()) || null);
    if(path.endsWith('/refund')&&o.method==='POST'){
     refundAttempts++;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import {createBeautyCustomerSandboxRouter,customerSandboxEligible,customerSandboxOrder} from '../beautyCustomerSandboxRoutes.js';
+import {createBeautyCustomerSandboxRouter,customerSandboxEligible,customerSandboxOrder,customerRefundLabel} from '../beautyCustomerSandboxRoutes.js';
 const buyer='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',id='33333333-3333-4333-8333-333333333333';
 const provider={config:{configured:true,environment:'sandbox'}};
 const env={BEAUTY_SANDBOX_CHECKOUT_ENABLED:'1',BEAUTY_CUSTOMER_SANDBOX_ENABLED:'1',BEAUTY_CUSTOMER_SANDBOX_BUYER_IDS:buyer};
@@ -12,6 +12,12 @@ test('customer sandbox cannot be enabled by wildcard, client flags, or live cred
  for(const change of [{BEAUTY_CUSTOMER_SANDBOX_ENABLED:'0'},{BEAUTY_CUSTOMER_SANDBOX_BUYER_IDS:'*'},{BEAUTY_SANDBOX_CHECKOUT_ENABLED:'0'}])assert.equal(customerSandboxEligible(buyer,provider,{...env,...change}),false);
  assert.equal(customerSandboxEligible(buyer,{config:{configured:true,environment:'live'}},env),false);
  assert.equal(customerSandboxEligible(buyer,provider,{}),false);
+});
+test('customer refund labels stay accurate without exposing provider diagnostics',()=>{
+ assert.equal(customerRefundLabel('completed'),'Refund completed');
+ assert.equal(customerRefundLabel('review_required'),'Refund under review');
+ assert.equal(customerRefundLabel('pending'),'Refund pending');
+ assert.equal(customerRefundLabel('mystery'),'Refund status unavailable');
 });
 test('customer order views exclude seller proceeds, merchant bindings and PayPal identifiers',()=>{
  const output=customerSandboxOrder({...order,approval_url:'https://sandbox.paypal.com/approval'});

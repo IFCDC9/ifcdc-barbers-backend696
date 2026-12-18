@@ -41,11 +41,16 @@ test('unexpected fee refunds, wrong policy, and mismatched capture cannot be acc
  const wrong=captures(o);wrong[0].details.grossCents=1150;assert.throws(()=>sandboxRefundTargets(o,wrong,'PARTNER1'));
  const row={capture_id:'CAPTURE0',request_id:'request',amount_cents:1000,platform_fee_cents:0};
  const response={id:'REFUND1',custom_id:'request',status:'COMPLETED',amount:usd(1000),links:[{rel:'up',method:'GET',href:'https://api-m.sandbox.paypal.com/v2/payments/captures/CAPTURE0'}]};
- assert.equal(verifySandboxRefund(response,row).status,'completed');
- assert.equal(verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(0)}]}},row).status,'completed');
- assert.equal(verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(200)}],net_amount:usd(800)}},row).status,'review_required');
- assert.equal(verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(250)}]}},row).status,'review_required');
- assert.throws(()=>verifySandboxRefund({...response,amount:usd(1250)},row));
+ const capture={status:'PARTIALLY_REFUNDED',amount:usd(1250),seller_receivable_breakdown:{platform_fees:[{amount:usd(250)}]}};
+ const proven={...response,seller_payable_breakdown:{platform_fees:[{amount:usd(0)}]}};
+ const verified=verifySandboxRefund(proven,row,capture);
+ assert.equal(verified.status,'completed');assert.equal(verified.retainedPlatformFeeCents,250);assert.equal(verified.reportedPlatformFeeCents,0);assert.equal(verified.capturePlatformFeeCents,250);
+ assert.equal(verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[]}},row,capture).status,'completed');
+ assert.equal(verifySandboxRefund(response,row,capture).issue,'platform_fee_retention_unverified');
+ assert.equal(verifySandboxRefund(proven,row).issue,'platform_fee_retention_unverified');
+ assert.equal(verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(200)}],net_amount:usd(800)}},row,capture).issue,'platform_fee_reversed');
+ assert.equal(verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(250)}]}},row,capture).issue,'platform_fee_reversed');
+ assert.equal(verifySandboxRefund({...proven,amount:usd(1250)},row,capture).issue,'amount_mismatch');
 });
 test('invalid saved refund amounts fail before requesting money',()=>{
  for(const change of [{amount_cents:0},{amount_cents:1000.5},{platform_fee_cents:-1},{platform_fee_cents:1001},{platform_fee_cents:'bad'}])assert.throws(()=>refundRequestBody({amount_cents:1000,platform_fee_cents:0,request_id:'request',...change}),/refund_request_invalid/);

@@ -37,7 +37,7 @@ export function verifiedSellerStatus(data,trackingId,config) {
     status:permissionsGranted && paymentsReceivable && emailConfirmed?'account_authorized':'pending'};
 }
 export function createBeautyPayPalProvider({config=beautyPaymentConfig(),fetchImpl=globalThis.fetch}={}) {
-  async function request(path,{method='GET',body,requestId,merchantId}={}) {
+  async function request(path,{method='GET',body,requestId,merchantId,observe=false}={}) {
     if(!config.configured) fail('seller_payments_not_configured');
     const oauth=await fetchImpl(config.apiBase+'/v1/oauth2/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
       headers:{Authorization:'Basic '+Buffer.from(config.clientId+':'+config.secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},
@@ -66,16 +66,20 @@ export function createBeautyPayPalProvider({config=beautyPaymentConfig(),fetchIm
         });
       }
     }
+    let data;try{data=await response.json();}catch{data=null;}
+    const headerDebug=response.headers?.get?.('paypal-debug-id');
+    const bodyDebug=typeof data?.debug_id==='string'&&/^[a-f0-9]{8,64}$/i.test(data.debug_id)?data.debug_id:null;
+    const debugId=typeof headerDebug==='string'&&/^[a-f0-9]{8,64}$/i.test(headerDebug)?headerDebug:bodyDebug;
+    const issue=payPalRefundIssue(data);
+    if(observe)return {httpStatus:response.status,debugId,issue:response.ok?null:issue,body:response.ok?data:null};
     if(response.status===404) return null;
     if(!response.ok){
       // Preserve only this known capability error; never expose arbitrary provider bodies.
-      let data;try{data=await response.json();}catch{}
       const e=new Error('seller_provider_request_failed');
-      const issue=payPalRefundIssue(data);
       if(response.status===422&&isNonRetryablePayPalRefundIssue(issue))e.providerIssue=issue;
       throw e;
     }
-    return response.json();
+    return data;
   }
   return {config,request,
     async start(trackingId) {

@@ -1,4 +1,4 @@
-import {BEAUTY_PRICING_POLICY,beautyRefundTerms} from './client/src/lib/beautyOrderPricing.js';
+import {BEAUTY_PRICING_POLICY,beautyRefundTerms,customerRefundLabel} from './client/src/lib/beautyOrderPricing.js';
 import express from 'express';
 import {getDbPool} from './db.js';
 import {createBeautyPayPalProvider} from './beautySellerPayments.js';
@@ -8,6 +8,7 @@ export function customerSandboxEligible(buyer,provider,env){
  const ids=String(env.BEAUTY_CUSTOMER_SANDBOX_BUYER_IDS||'').split(',').map(x=>x.trim().toLowerCase()).filter(uuid);
  return env.BEAUTY_CUSTOMER_SANDBOX_ENABLED==='1'&&env.BEAUTY_SANDBOX_CHECKOUT_ENABLED==='1'&&provider.config.configured===true&&provider.config.environment==='sandbox'&&ids.includes(String(buyer).toLowerCase());
 }
+export {customerRefundLabel};
 export function customerSandboxOrder(row){
  const q=row.quote;
  return {...beautyRefundTerms(q),id:row.id,status:row.status,sandbox:true,createdAt:row.created_at,expiresAt:row.expires_at,

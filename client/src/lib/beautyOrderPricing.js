@@ -10,6 +10,9 @@ export function beautyBagTotals(subtotalCents,itemCount){
  if(!Number.isSafeInteger(totalBeforeTaxShippingCents))throw Error('Invalid basket');
  return {pricingPolicy:BEAUTY_PRICING_POLICY,refundPolicy:BEAUTY_REFUND_POLICY,commissionPayer:'none',subtotalCents,commissionCents:0,sellerNetCents:subtotalCents,platformRevenueCents:platformFeeCents,platformFeeCents,totalBeforeTaxShippingCents};
 }
+export function customerRefundLabel(status){
+ return {none:'No refund',requested:'Refund requested',pending:'Refund pending',review_required:'Refund under review',completed:'Refund completed',external_review:'Refund under review'}[status]||'Refund status unavailable';
+}
 export function beautyRefundTerms(quote){
  if(quote?.pricingPolicy===BEAUTY_PRICING_POLICY){
   if(quote.refundPolicy!==BEAUTY_REFUND_POLICY||quote.platformFeeCents!==250||quote.commissionCents!==0||quote.commissionPayer!=='none'||!Number.isSafeInteger(quote.subtotalCents)||quote.subtotalCents<=0||quote.totalBeforeTaxShippingCents!==quote.subtotalCents+250)throw Error('refund_policy_invalid');

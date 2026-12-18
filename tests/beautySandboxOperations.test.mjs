@@ -17,7 +17,7 @@ test('buyer reimbursement without proof of fee return stays in review',()=>{
  r.status='PENDING';assert.equal(verifySandboxRefund(r,row).status,'pending');
 });
 test('wrong refund amount, currency, request identity or capture cannot be accepted',()=>{
- for(const mutate of [r=>r.amount.value='10.00',r=>r.amount.currency_code='EUR',r=>r.custom_id='other',r=>r.links[0].href='https://evil.example/v2/payments/captures/CAPTURE1',r=>r.links[0].href='https://api-m.sandbox.paypal.com/v2/payments/captures/OTHER']){const r=refund();mutate(r);assert.throws(()=>verifySandboxRefund(r,row));}
+ for(const [mutate,issue] of [[r=>r.amount.value='10.00','amount_mismatch'],[r=>r.amount.currency_code='EUR','amount_mismatch'],[r=>r.custom_id='other','custom_id_mismatch'],[r=>r.links[0].href='https://evil.example/v2/payments/captures/CAPTURE1','capture_link_mismatch'],[r=>r.links[0].href='https://api-m.sandbox.paypal.com/v2/payments/captures/OTHER','capture_link_mismatch']]){const r=refund();mutate(r);assert.equal(verifySandboxRefund(r,row).issue,issue);assert.equal(verifySandboxRefund(r,row).status,'review_required');}
 });
 test('webhooks require PayPal SUCCESS verification with the configured webhook id',async()=>{
  let body;await verifySandboxWebhook({...provider,request:async(_,o)=>{body=o.body;return {verification_status:'SUCCESS'};}},{BEAUTY_PAYPAL_WEBHOOK_ID:'WEBHOOK1'},headers,event);assert.equal(body.webhook_id,'WEBHOOK1');assert.deepEqual(body.webhook_event,event);

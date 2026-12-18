@@ -1,4 +1,4 @@
-import {BEAUTY_PRICING_POLICY} from '../lib/beautyOrderPricing.js';
+import {BEAUTY_PRICING_POLICY,customerRefundLabel} from '../lib/beautyOrderPricing.js';
 import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {apiUrl,fetchWithTimeout} from '../lib/api.js';
@@ -63,8 +63,10 @@ export default function BeautyCustomerCheckout({items}){
     {eligible&&<><label><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/> I understand the $2.50 platform fee is retained if products are refunded.</label><button type="button" disabled={!items.length||!accepted} onClick={()=>run('reserve')}>Reserve test order from bag</button></>}
     <button type="button" onClick={()=>run('list')}>Refresh my test orders</button>
     {orders.map(o=><article key={o.id}>
-     <h4>Test order {o.id.slice(0,8)}</h4><p>{labels[o.status]||'Status unavailable'} · Pickup: {o.pickupStatus} · Refund: {o.refundStatus}</p>
-     {(o.reviewRequired||o.refundStatus!=='none'||o.pickupStatus==='halted')&&<p>Order on hold. Contact the store before pickup.</p>}
+     <h4>Test order {o.id.slice(0,8)}</h4><p>{labels[o.status]||'Status unavailable'} · Pickup: {o.pickupStatus} · {customerRefundLabel(o.refundStatus)}</p>
+     {o.refundStatus==='completed'&&<p>Product refund completed. Pickup stays halted.</p>}
+     {o.refundStatus==='review_required'&&<p>The refund is under review. Pickup stays halted.</p>}
+     {o.refundStatus!=='completed'&&o.refundStatus!=='review_required'&&(o.reviewRequired||o.refundStatus!=='none'||o.pickupStatus==='halted')&&<p>Order on hold. Contact the store before pickup.</p>}
      <ul>{o.quote.lines.map(l=><li key={l.productId}>{l.name} × {l.quantity}<br/>Pickup location: {l.pickupLocation||'Confirm with the store'}</li>)}</ul>
      <p>Products {money(o.quote.subtotalCents)} · buyer fee {money(o.quote.platformFeeCents)}</p><strong>Test total {money(o.quote.totalCents)}</strong><p>{o.retainedPlatformFeeCents>0?`Product refund amount: ${money(o.refundAmountCents)}. Platform fee retained: ${money(o.retainedPlatformFeeCents)}.`:"Historical order: original pricing and full-payment refund terms retained."}</p>
      {['reserved','paypal_created'].includes(o.status)&&<p>Reservation expires {new Date(o.expiresAt).toLocaleString()}</p>}
