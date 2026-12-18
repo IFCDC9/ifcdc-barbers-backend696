@@ -27,7 +27,7 @@ export function publicSandboxOrder(row){
     return {sellerId:a.sellerId,grossSalesCents:a.grossCents,commissionCents:a.commissionCents,buyerPlatformFeeCents:a.buyerPlatformFeeCents??0,processingFeeCents:Number.isInteger(cap.processingFeeCents)?cap.processingFeeCents:null,netBeforeProcessingCents:a.netBeforeProcessingCents,netCents:Number.isInteger(cap.netCents)?cap.netCents:null};
   });
   return {...terms,...fees,id:row.id,status:row.status,quote:row.quote,settlement,expiresAt:row.expires_at,createdAt:row.created_at,refundStatus:row.refund_status || 'none',refundIssue:PUBLIC_REFUND_ISSUES.has(row.refund_issue)?row.refund_issue:null,fulfillmentStatus:row.fulfillment_status || 'processing',paymentReview:row.payment_review === true,inventoryRestocked:row.inventory_restocked === true,merchandiseReturned:row.merchandise_returned === true,
-    approvalUrl:row.status==='paypal_created'?row.approval_url:null,sandbox:true};
+    approvalUrl:row.status==='paypal_created'?row.approval_url:null,sandbox:row.quote?.sandbox!==false};
 }
 function orderMerchantId(row){
   return row.bindings?.length === 1 && row.bindings[0].sellerScopedOrder === true

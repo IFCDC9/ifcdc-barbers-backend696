@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {beautyCheckoutReadiness,assertBeautyCheckout,beautyTaxQuote,beautyCredentialsSeparated,beautyPayPalHosts} from '../beautyCheckoutGate.js';
 import {assertSandboxCheckout} from '../beautySandboxCheckout.js';
+import {beautyDatabaseTarget} from '../db.js';
 
 const liveEnv={
  BEAUTY_LIVE_CHECKOUT_ENABLED:'1',
@@ -44,4 +45,10 @@ test('sandbox tax stays simulated zero and live tax uses integer half-up cents',
 test('PayPal hosts stay separated between sandbox and live',()=>{
  assert.deepEqual(beautyPayPalHosts('sandbox').approval,['www.sandbox.paypal.com','sandbox.paypal.com']);
  assert.deepEqual(beautyPayPalHosts('live').api,['api-m.paypal.com','api.paypal.com']);
+});
+test('Beauty database routing uses the dedicated URL even while live checkout is closed',()=>{
+ assert.deepEqual(beautyDatabaseTarget({BEAUTY_DATABASE_URL:'postgres://beauty-production',DATABASE_URL:'postgres://barbers-production',BEAUTY_LIVE_CHECKOUT_ENABLED:'0'}),{ok:true,source:'dedicated'});
+ assert.deepEqual(beautyDatabaseTarget({RENDER_SERVICE_ID:'srv-d8gn9h77f7vs73evmfgg',DATABASE_URL:'postgres://sandbox'}),{ok:true,source:'sandbox_or_local'});
+ assert.deepEqual(beautyDatabaseTarget({RENDER_SERVICE_ID:'srv-d6tmai24d50c73cdi0mg',DATABASE_URL:'postgres://barbers-production'}),{ok:false,error:'beauty_database_missing'});
+ assert.deepEqual(beautyDatabaseTarget({BEAUTY_DATABASE_URL:'postgres://same',DATABASE_URL:'postgres://same'}),{ok:false,error:'beauty_database_not_separated'});
 });

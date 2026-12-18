@@ -2,21 +2,25 @@ import {D8UI_RENDER_SERVICE_ID} from './beautySandboxClientServe.js';
 import {createBeautyCustomerSandboxRouter} from './beautyCustomerSandboxRoutes.js';
 import { createSandboxWebhookRouter } from './beautySandboxWebhooks.js';
 import { createSandboxCheckoutRouter } from './beautySandboxCheckoutRoutes.js';
-import { createBeautySellerPaymentStore, publicBeautyPaymentConfig } from './beautySellerPayments.js';
+import { createBeautySellerPaymentStore, publicBeautyPaymentConfig, createBeautyPayPalProvider, beautyPaymentConfig } from './beautySellerPayments.js';
 import { createBeautyOrderDraftStore, publicBeautyDraft } from './beautyOrderDrafts.js';
 import { quoteBeautyOrder } from './beautyOrderService.js';
 import express from 'express';
-import { dbQuery } from './db.js';
+import { dbQuery, beautyDbQuery } from './db.js';
 import { resolveAuthPayload } from './authRoutes.js';
 import { isJwtGlobalSuperScope } from './authPlatformJwt.js';
 import { createBeautyCatalogStore, publicBeautyCatalog } from './beautyCatalogService.js';
+import { beautyCheckoutReadiness, beautyTaxQuote } from './beautyCheckoutGate.js';
 
-export function createBeautyRouter({ query = dbQuery, resolveToken = resolveAuthPayload,
+export function createBeautyRouter({ query = dbQuery, beautyQuery, resolveToken = resolveAuthPayload,
   isFounder = isJwtGlobalSuperScope, sellerPaymentProvider } = {}) {
   const router = express.Router();
-  const store = createBeautyCatalogStore(query);
+  // Auth stays on the Barbers database. Catalog, drafts, seller accounts, inventory,
+  // payments and refunds use the Beauty database, even while live checkout is closed.
+  const dataQuery = beautyQuery || (query === dbQuery ? beautyDbQuery : query);
+  const store = createBeautyCatalogStore(dataQuery);
   if (String(process.env.RENDER_SERVICE_ID || '').trim() === D8UI_RENDER_SERVICE_ID) {
-    query('ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS merchandise_returned boolean NOT NULL DEFAULT false')
+    dataQuery('ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS merchandise_returned boolean NOT NULL DEFAULT false')
       .catch((e) => console.warn('[beauty-sandbox] merchandise column', e?.code || 'unavailable'));
   }
   router.use('/api/beauty', (_req, res, next) => {
@@ -26,6 +30,15 @@ export function createBeautyRouter({ query = dbQuery, resolveToken = resolveAuth
   router.get('/api/beauty/catalog', async (_req, res) => {
     try { res.json(publicBeautyCatalog(await store.read())); }
     catch { res.status(503).json({ error:'catalog_unavailable' }); }
+  });
+  router.get('/api/beauty/checkout-config', async (_req, res) => {
+    try {
+      const provider=sellerPaymentProvider || createBeautyPayPalProvider({config:beautyPaymentConfig()});
+      const ready=beautyCheckoutReadiness(provider);
+      let tax={taxTreatment:'simulated_zero_tax_sandbox_only',taxBps:0};
+      if(ready.live){try{tax=beautyTaxQuote(0,process.env,'live');}catch{tax={taxTreatment:'unconfigured',taxBps:0};}}
+      res.json({liveCheckoutEnabled:ready.liveCheckoutEnabled===true,sandbox:ready.mode!=='live',taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,pickupOnly:true});
+    } catch { res.status(503).json({ error:'checkout_config_unavailable' }); }
   });
   router.post('/api/beauty/quote', express.json({ limit:'32kb' }), async (req, res) => {
     try {
@@ -44,7 +57,7 @@ export function createBeautyRouter({ query = dbQuery, resolveToken = resolveAuth
     }
   });
   router.use('/api/beauty/customer-sandbox',createBeautyCustomerSandboxRouter({query,resolveToken}));
-  const drafts = createBeautyOrderDraftStore(query);
+  const drafts = createBeautyOrderDraftStore(dataQuery);
   router.use('/api/beauty/orders', async (req,res,next) => {
     try {
       const token = /^Bearer\s+(.+)$/i.exec(req.get('authorization') || '');
@@ -107,7 +120,7 @@ export function createBeautyRouter({ query = dbQuery, resolveToken = resolveAuth
       res.status(503).json({ error:'catalog_save_unavailable' });
     }
   });
-  const sellerPayments = createBeautySellerPaymentStore(query,sellerPaymentProvider);
+  const sellerPayments = createBeautySellerPaymentStore(dataQuery,sellerPaymentProvider);
   router.get('/api/beauty/admin/seller-payments/config', (_req,res)=>res.json(publicBeautyPaymentConfig(sellerPayments.config)));
   router.all('/api/beauty/admin/seller-payments/:sellerId/:action', express.json({limit:'2kb'}), async(req,res)=>{
     const {sellerId,action}=req.params;

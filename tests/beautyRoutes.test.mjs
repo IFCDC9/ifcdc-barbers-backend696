@@ -13,14 +13,14 @@ test('HTTP catalog routes enforce authentication, current Founder role and confl
  try {
   await writeFile(join(dir,'package.json'),'{"type":"module"}');
   await mkdir(join(dir,'client/src/lib'),{recursive:true});
-  for(const file of ['beautyCustomerSandboxRoutes.js','beautySandboxOperations.js','beautySandboxRefundContract.js','beautySandboxWebhooks.js','beautySandboxCheckoutRoutes.js','beautySandboxCheckout.js','beautySandboxPaymentContract.js','beautySellerPayments.js','beautyRoutes.js','beautyCatalogService.js','beautyOrderService.js','beautyOrderDrafts.js','client/src/lib/beautyOrderPricing.js','client/src/lib/beautyCatalog.js'])
+  for(const file of ['beautyCustomerSandboxRoutes.js','beautySandboxOperations.js','beautySandboxRefundContract.js','beautySandboxWebhooks.js','beautySandboxCheckoutRoutes.js','beautySandboxCheckout.js','beautySandboxPaymentContract.js','beautySellerPayments.js','beautyRoutes.js','beautyCatalogService.js','beautyOrderService.js','beautyOrderDrafts.js','beautyCheckoutGate.js','beautySandboxClientServe.js','paypalRefund.cjs','paypalEnv.cjs','client/src/lib/beautyOrderPricing.js','client/src/lib/beautyCatalog.js'])
    await copyFile(new URL('../'+file,import.meta.url),join(dir,file));
-  await writeFile(join(dir,'db.js'),'export const getDbPool = () => {throw Error("unexpected live database access")};export const dbQuery = () => {throw Error("unexpected live database access")};');
+  await writeFile(join(dir,'db.js'),'export const getDbPool = () => {throw Error("unexpected live database access")};export const dbQuery = () => {throw Error("unexpected live database access")};export const getBeautyDbPool = () => {throw Error("unexpected beauty database access")};export const beautyDbQuery = () => {throw Error("unexpected beauty database access")};');
   await writeFile(join(dir,'authRoutes.js'),'export const resolveAuthPayload = () => null;');
   await writeFile(join(dir,'authPlatformJwt.js'),'export const isJwtGlobalSuperScope = u => u?.isSuperAdmin === true;');
   const require=createRequire(import.meta.url);
   const expressDir=dirname(require.resolve('express/package.json'));
-  await mkdir(join(dir,'node_modules'));await symlink(expressDir,join(dir,'node_modules/express'));
+  await mkdir(join(dir,'node_modules'));await symlink(expressDir,join(dir,'node_modules/express'),process.platform==='win32'?'junction':'dir');
   const {createBeautyRouter}=await import(pathToFileURL(join(dir,'beautyRoutes.js')));
   let role='super_admin', queries=0;
   const query=async sql=>{
@@ -35,6 +35,7 @@ test('HTTP catalog routes enforce authentication, current Founder role and confl
   const url=`http://127.0.0.1:${server.address().port}`;
   const request=(path,token,init={})=>fetch(url+path,{...init,headers:{...(token?{Authorization:`Bearer ${token}`} : {}),...init.headers}});
   let res=await request('/api/beauty/catalog');assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');assert.deepEqual((await res.json()).products,[]);
+  const checkoutConfig=await request('/api/beauty/checkout-config');assert.equal(checkoutConfig.status,200);const checkout=await checkoutConfig.json();assert.equal(checkout.liveCheckoutEnabled,false);assert.equal(checkout.sandbox,true);assert.equal('secret' in checkout,false);
   assert.equal((await request('/api/beauty/orders')).status,401);
   assert.equal((await request('/api/beauty/orders','manager')).status,200);
   assert.equal((await request('/api/beauty/orders/not-a-uuid','manager')).status,404);

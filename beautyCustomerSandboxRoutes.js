@@ -4,7 +4,7 @@ import {getBeautyDbPool} from './db.js';
 import {createBeautyPayPalProvider} from './beautySellerPayments.js';
 import {createSandboxCheckout} from './beautySandboxCheckout.js';
 import {assertBeautyCheckout} from './beautyCheckoutGate.js';
-import {beautyCheckoutReadiness} from './beautyCheckoutGate.js';
+import {beautyCheckoutReadiness,beautyTaxQuote} from './beautyCheckoutGate.js';
 const uuid=v=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v||'');
 export function customerSandboxEligible(buyer,provider,env){
  const ids=String(env.BEAUTY_CUSTOMER_SANDBOX_BUYER_IDS||'').split(',').map(x=>x.trim().toLowerCase()).filter(uuid);
@@ -17,10 +17,11 @@ export function customerCheckoutEligible(buyer,provider,env){
 export {customerRefundLabel};
 export function customerSandboxOrder(row){
  const q=row.quote;
- return {...beautyRefundTerms(q),...reconciledFeeAmounts(row),id:row.id,status:row.status,sandbox:true,createdAt:row.created_at,expiresAt:row.expires_at,
+ const taxCents=Number.isSafeInteger(q.taxCents)?q.taxCents:0;
+ return {...beautyRefundTerms(q),...reconciledFeeAmounts(row),id:row.id,status:row.status,sandbox:q.sandbox!==false,createdAt:row.created_at,expiresAt:row.expires_at,
   pickupStatus:row.fulfillment_status||'processing',refundStatus:row.refund_status||'none',reviewRequired:row.payment_review===true||row.status==='review_required',
   approvalUrl:row.status==='paypal_created'?row.approval_url:null,
-  quote:{lines:q.lines.map(l=>({productId:l.productId,name:l.name,quantity:l.quantity,unitPriceCents:l.unitPriceCents,pickupLocation:l.pickupLocation})),subtotalCents:q.subtotalCents,platformFeeCents:q.platformFeeCents,commissionCents:q.commissionCents,totalCents:q.totalBeforeTaxShippingCents}};
+  quote:{lines:q.lines.map(l=>({productId:l.productId,name:l.name,quantity:l.quantity,unitPriceCents:l.unitPriceCents,pickupLocation:l.pickupLocation})),subtotalCents:q.subtotalCents,platformFeeCents:q.platformFeeCents,commissionCents:q.commissionCents,taxCents,shippingCents:Number.isSafeInteger(q.shippingCents)?q.shippingCents:0,totalBeforeTaxShippingCents:q.totalBeforeTaxShippingCents,totalCents:q.totalBeforeTaxShippingCents+taxCents}};
 }
 export function createBeautyCustomerSandboxRouter({query,resolveToken,getPool=getBeautyDbPool,provider=createBeautyPayPalProvider(),env=process.env,createService=createSandboxCheckout}={}){
  const router=express.Router();
@@ -36,7 +37,12 @@ export function createBeautyCustomerSandboxRouter({query,resolveToken,getPool=ge
    req.beautyBuyerId=user.id;next();
   }catch{res.status(503).json({error:'authorization_unavailable'});}
  });
- router.get('/config',(req,res)=>res.json({sandbox:beautyCheckoutReadiness(provider,env).mode!=='live',liveCheckoutEnabled:beautyCheckoutReadiness(provider,env).liveCheckoutEnabled===true,eligible:customerCheckoutEligible(req.beautyBuyerId,provider,env),pickupOnly:true,maxTotalCents:10000}));
+ router.get('/config',(req,res)=>{
+  const ready=beautyCheckoutReadiness(provider,env);
+  let tax={taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only'};
+  if(ready.live){try{tax=beautyTaxQuote(0,env,'live');}catch{tax={taxCents:0,shippingCents:0,taxTreatment:'unconfigured'};}}
+  res.json({sandbox:ready.mode!=='live',liveCheckoutEnabled:ready.liveCheckoutEnabled===true,eligible:customerCheckoutEligible(req.beautyBuyerId,provider,env),pickupOnly:true,maxTotalCents:10000,taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0});
+ });
  router.use((_req,res,next)=>{try{assertBeautyCheckout(provider,env);next();}catch(e){res.status(503).json({error:e.message==='live_checkout_not_ready'?'live_checkout_not_ready':'sandbox_checkout_disabled'});}});
  router.use(express.json({limit:'32kb'}));
  function error(res,e){

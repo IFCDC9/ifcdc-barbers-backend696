@@ -21,7 +21,7 @@ test('customer refund labels stay accurate without exposing provider diagnostics
 });
 test('customer order views exclude seller proceeds, merchant bindings and PayPal identifiers',()=>{
  const output=customerSandboxOrder({...order,approval_url:'https://sandbox.paypal.com/approval'});
- assert.equal(output.quote.totalCents,1150);assert.equal(output.approvalUrl,null);
+ assert.equal(output.quote.totalCents,1150);assert.equal(output.approvalUrl,null);assert.equal(output.sandbox,true);
  assert.ok(!JSON.stringify(output).includes('PRIVATE'));assert.equal(output.buyer_id,undefined);assert.equal(output.quote.sellerAllocations,undefined);
  assert.equal(output.quote.lines[0].sellerId,undefined);
 });

@@ -1,10 +1,12 @@
 -- Production Beauty checkout schema. Apply only to the dedicated Beauty production
 -- database named by BEAUTY_DATABASE_URL. Do not apply this file to the d8ui sandbox
 -- database, and do not apply sandbox certified records into production.
+-- buyer_id is a Barbers app_users UUID. The dedicated Beauty database does not
+-- host app_users, so this column is not a foreign key. Auth stays on DATABASE_URL.
 BEGIN;
 CREATE TABLE IF NOT EXISTS beauty_sandbox_orders (
   id uuid PRIMARY KEY,
-  buyer_id uuid NOT NULL REFERENCES app_users(id),
+  buyer_id uuid NOT NULL,
   request_key uuid NOT NULL,
   basket_hash text NOT NULL,
   partner_client_id text NOT NULL,
