@@ -65,7 +65,8 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
    assert.equal(a.retained_platform_fee_cents,50);assert.equal(a.returned_platform_fee_cents,200);
    const rows=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows;assert.equal(Number(rows[0].amount_cents),1000);assert.equal(Number(rows[0].platform_fee_cents),0);assert.equal(rows[0].result.retainedPlatformFeeCents,50);assert.equal(rows[0].result.returnedPlatformFeeCents,200);assert.equal(rows[0].result.reportedPlatformFeeCents,200);assert.equal(rows[0].result.feeReconciled,true);assert.equal(await stock(),before);
    await assert.rejects(ops.restock(buyer,o.id),/returned_merchandise_required/);
-   await ops.confirmReturn(buyer,o.id);await ops.confirmReturn(buyer,o.id);
+   const confirmed=await ops.confirmReturn(buyer,o.id);assert.equal(confirmed.merchandise_returned,true);assert.equal(confirmed.retained_platform_fee_cents,50);assert.equal(confirmed.inventory_restocked,false);
+   await ops.confirmReturn(buyer,o.id);
    await ops.restock(buyer,o.id);await ops.restock(buyer,o.id);assert.equal(await stock(),before+1);assert.equal((await db.query('SELECT inventory_restocked FROM beauty_sandbox_orders WHERE id=$1::uuid',[o.id])).rows[0].inventory_restocked,true);
   });
   await t.test('lost product-refund response is recovered without a second POST',async()=>{

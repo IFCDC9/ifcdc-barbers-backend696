@@ -1,3 +1,4 @@
+import {D8UI_RENDER_SERVICE_ID} from './beautySandboxClientServe.js';
 import {createBeautyCustomerSandboxRouter} from './beautyCustomerSandboxRoutes.js';
 import { createSandboxWebhookRouter } from './beautySandboxWebhooks.js';
 import { createSandboxCheckoutRouter } from './beautySandboxCheckoutRoutes.js';
@@ -14,6 +15,10 @@ export function createBeautyRouter({ query = dbQuery, resolveToken = resolveAuth
   isFounder = isJwtGlobalSuperScope, sellerPaymentProvider } = {}) {
   const router = express.Router();
   const store = createBeautyCatalogStore(query);
+  if (String(process.env.RENDER_SERVICE_ID || '').trim() === D8UI_RENDER_SERVICE_ID) {
+    query('ALTER TABLE beauty_sandbox_orders ADD COLUMN IF NOT EXISTS merchandise_returned boolean NOT NULL DEFAULT false')
+      .catch((e) => console.warn('[beauty-sandbox] merchandise column', e?.code || 'unavailable'));
+  }
   router.use('/api/beauty', (_req, res, next) => {
     res.set('Cache-Control', 'no-store'); next();
   });
