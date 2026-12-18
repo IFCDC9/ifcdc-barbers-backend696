@@ -4,7 +4,7 @@ import {createSandboxWebhookStore} from './beautySandboxWebhooks.js';
 import express from 'express';
 import { getBeautyDbPool } from './db.js';
 import { createBeautyPayPalProvider } from './beautySellerPayments.js';
-import { createSandboxCheckout,publicSandboxOrder } from './beautySandboxCheckout.js';
+import { createSandboxCheckout,publicSandboxOrder,loadSandboxOrderView } from './beautySandboxCheckout.js';
 import { assertBeautyCheckout } from './beautyCheckoutGate.js';
 // Mounted only behind the existing Founder JWT + current DB-role middleware.
 export function createSandboxCheckoutRouter({getPool=getBeautyDbPool,provider=createBeautyPayPalProvider(),env=process.env}={}){
@@ -31,8 +31,8 @@ export function createSandboxCheckoutRouter({getPool=getBeautyDbPool,provider=cr
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)||!['prepare','capture','retryCapture','reconcile','cancel','refund','refundCheck','refundRetry','ready','collected','confirmReturn','restock'].includes(req.params.action))return res.status(404).json({error:'sandbox_order_not_found'});
     try{
       const a=req.params.action,id=req.params.id,buyer=await service().ownerForFounder(id);
-      const order=a==='refund'?await operations().requestRefund(buyer,id):a==='refundCheck'?await operations().processRefund(buyer,id,false):a==='refundRetry'?await operations().processRefund(buyer,id,true):['ready','collected'].includes(a)?await operations().fulfillment(buyer,id,a):a==='confirmReturn'?await operations().confirmReturn(buyer,id):a==='restock'?await operations().restock(buyer,id):await service()[a](buyer,id);
-      res.json({order:publicSandboxOrder(order)});
+      await (a==='refund'?operations().requestRefund(buyer,id):a==='refundCheck'?operations().processRefund(buyer,id,false):a==='refundRetry'?operations().processRefund(buyer,id,true):['ready','collected'].includes(a)?operations().fulfillment(buyer,id,a):a==='confirmReturn'?operations().confirmReturn(buyer,id):a==='restock'?operations().restock(buyer,id):service()[a](buyer,id));
+      res.json({order:publicSandboxOrder(await loadSandboxOrderView(getPool(),id))});
     }catch(e){error(res,e);}
   });
   return router;

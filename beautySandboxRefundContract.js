@@ -83,7 +83,7 @@ export function verifySandboxRefund(data,row,capture,source={}){
 // Calculate from the immutable order snapshot, never from today's pricing or browser input.
 export function sandboxRefundTargets(order,captures,partnerId){
  const terms=beautyRefundTerms(order.quote),units=sandboxPurchaseUnits(order,partnerId);
- const productRefund=order.quote?.pricingPolicy==='flat_buyer_fee_v2';
+ const productRefund=order.quote?.pricingPolicy==='flat_buyer_fee_v2'||order.quote?.pricingPolicy==='buyer_fee_seller_commission_v1';
  if(captures.length!==units.length)throw Error('verified_payment_required');
  const seen=new Set();
  const targets=captures.map(cap=>{

@@ -11,7 +11,8 @@ export function assertSandboxCheckout(provider,env=process.env){
 export const REFUND_VIEW_COLUMNS=`o.*,
  (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'retainedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS retained_platform_fee_cents,
  (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'returnedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS returned_platform_fee_cents,
- (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.result->>'issue' IS NOT NULL AND COALESCE((r.result->>'feeReconciled')::boolean,false)=false LIMIT 1) AS refund_issue`;
+ (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.result->>'issue' IS NOT NULL AND COALESCE((r.result->>'feeReconciled')::boolean,false)=false LIMIT 1) AS refund_issue,
+ (SELECT COALESCE(json_agg(json_build_object('sellerId',c.seller_id,'grossSalesCents',(c.details->>'grossSalesCents')::int,'platformFeeCents',(c.details->>'platformFeeCents')::int,'buyerPlatformFeeCents',(c.details->>'buyerPlatformFeeCents')::int,'sellerCommissionCents',(c.details->>'sellerCommissionCents')::int,'processingFeeCents',(c.details->>'processingFeeCents')::int,'netCents',(c.details->>'netCents')::int)),'[]'::json) FROM beauty_sandbox_captures c WHERE c.order_id=o.id) AS settlement`;
 export async function loadSandboxOrderView(db,id){
   const r=await db.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE o.id=$1::uuid`,[id]);
   if(!r.rows[0])throw Error('sandbox_order_not_found');
@@ -20,7 +21,12 @@ export async function loadSandboxOrderView(db,id){
 export function publicSandboxOrder(row){
   const terms=row.quote?beautyRefundTerms(row.quote):{};
   const fees=reconciledFeeAmounts(row);
-  return {...terms,...fees,id:row.id,status:row.status,quote:row.quote,expiresAt:row.expires_at,createdAt:row.created_at,refundStatus:row.refund_status || 'none',refundIssue:PUBLIC_REFUND_ISSUES.has(row.refund_issue)?row.refund_issue:null,fulfillmentStatus:row.fulfillment_status || 'processing',paymentReview:row.payment_review === true,inventoryRestocked:row.inventory_restocked === true,merchandiseReturned:row.merchandise_returned === true,
+  const captures=Array.isArray(row.settlement)?row.settlement:[];
+  const settlement=(row.quote?.sellerAllocations||[]).map(a=>{
+    const cap=captures.find(c=>c.sellerId===a.sellerId)||{};
+    return {sellerId:a.sellerId,grossSalesCents:a.grossCents,commissionCents:a.commissionCents,buyerPlatformFeeCents:a.buyerPlatformFeeCents??0,processingFeeCents:Number.isInteger(cap.processingFeeCents)?cap.processingFeeCents:null,netBeforeProcessingCents:a.netBeforeProcessingCents,netCents:Number.isInteger(cap.netCents)?cap.netCents:null};
+  });
+  return {...terms,...fees,id:row.id,status:row.status,quote:row.quote,settlement,expiresAt:row.expires_at,createdAt:row.created_at,refundStatus:row.refund_status || 'none',refundIssue:PUBLIC_REFUND_ISSUES.has(row.refund_issue)?row.refund_issue:null,fulfillmentStatus:row.fulfillment_status || 'processing',paymentReview:row.payment_review === true,inventoryRestocked:row.inventory_restocked === true,merchandiseReturned:row.merchandise_returned === true,
     approvalUrl:row.status==='paypal_created'?row.approval_url:null,sandbox:true};
 }
 function orderMerchantId(row){

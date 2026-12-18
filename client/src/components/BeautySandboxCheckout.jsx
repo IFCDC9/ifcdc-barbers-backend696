@@ -14,7 +14,7 @@ export default function BeautySandboxCheckout({catalog,disabled}){
     try{
       const items=Object.entries(quantities).filter(([,q])=>Number(q)>0).map(([productId,q])=>({productId,quantity:Number(q)})).sort((a,b)=>a.productId.localeCompare(b.productId));
       if(action==='reserve'){
-        if(!window.confirm('Reserve a sandbox order with one $2.50 buyer fee and no seller commission? A product refund returns the product price, and PayPal reverses a proportional share of the $2.50 fee.')){setMessage('Reservation cancelled.');return;}
+        if(!window.confirm('Reserve a sandbox order with one $2.50 buyer fee and a 5% seller commission? A product refund returns the product price, and PayPal reverses a proportional share of the captured IFCDC platform amount.')){setMessage('Reservation cancelled.');return;}
         if(!items.length)throw Error('Choose at least one pickup product.');
         const fingerprint=token+BEAUTY_PRICING_POLICY+JSON.stringify(items);
         if(request.current?.fingerprint!==fingerprint)request.current={fingerprint,key:crypto.randomUUID()};
@@ -33,7 +33,7 @@ export default function BeautySandboxCheckout({catalog,disabled}){
     }finally{setBusy(false);}
   }
   return <section><h2>Founder sandbox checkout trial</h2>
-    <p>Test accounts only. Pickup orders at or below $100 including one $2.50 buyer platform fee. No seller commission. A product refund returns the product price. PayPal reverses a proportional share of the $2.50 fee, and IFCDC retains the remainder. Existing orders keep their original terms. Tax and shipping are simulated as zero; this does not configure live tax treatment.</p>
+    <p>Test accounts only. Pickup orders at or below $100 including one $2.50 buyer platform fee. Sellers pay a 5% commission on the product subtotal. A product refund returns the product price. PayPal reverses a proportional share of the captured IFCDC platform amount, and IFCDC retains the remainder. Existing orders keep their original terms. Tax and shipping are simulated as zero; this does not configure live tax treatment.</p>
     <p>Save catalog changes first. Stock is reserved until a verified payment or explicit release. Expired reservations are not automatically released.</p>
     <fieldset disabled={disabled||busy}><legend>Choose pickup products</legend>
       {!products.length&&<p>Add and publish a stocked pickup product for your authorized test seller, then save the catalog.</p>}
@@ -44,7 +44,9 @@ export default function BeautySandboxCheckout({catalog,disabled}){
         {o.refundIssue&&o.refundIssue!=='PLATFORM_FEE_NOT_ENABLED'&&<p role="status">Refund check: {o.refundIssue}</p>}
         <ul>{o.quote.lines.map(l=><li key={l.productId}>{l.name} × {l.quantity}</li>)}</ul>
         <p>Products {money(o.quote.subtotalCents)} · buyer fee {money(o.quote.platformFeeCents)} · test total {money(o.quote.totalBeforeTaxShippingCents)}</p>
-        <p>{o.quote.pricingPolicy===BEAUTY_PRICING_POLICY?"Seller commission: $0.00":"Historical seller commission: "+money(o.quote.commissionCents)} · IFCDC fees {money(o.quote.platformRevenueCents)}</p><p>Refund amount: {money(o.refundAmountCents ?? o.quote.totalBeforeTaxShippingCents)} · {Number.isInteger(o.retainedPlatformFeeCents)?`platform fee retained: ${money(o.retainedPlatformFeeCents)}${Number.isInteger(o.returnedPlatformFeeCents)?` · PayPal returned ${money(o.returnedPlatformFeeCents)}`:''}`:'retained platform fee: shown after PayPal confirms the refund'}</p>
+        <p>Buyer fee {money(o.quote.platformFeeCents)} · seller commission {money(o.quote.commissionCents)} · IFCDC platform amount {money(o.quote.platformRevenueCents ?? (o.quote.platformFeeCents+(o.quote.commissionCents||0)))}</p>
+        {(o.settlement||[]).map(s=><p key={s.sellerId}>Seller {s.sellerId}: gross sales {money(s.grossSalesCents)} · commission {money(s.commissionCents)} · processing {Number.isInteger(s.processingFeeCents)?money(s.processingFeeCents):'shown after capture'} · net {Number.isInteger(s.netCents)?money(s.netCents):money(s.netBeforeProcessingCents)+' before processing'}</p>)}
+        <p>Refund amount: {money(o.refundAmountCents ?? o.quote.totalBeforeTaxShippingCents)} · {Number.isInteger(o.retainedPlatformFeeCents)?`platform fee retained: ${money(o.retainedPlatformFeeCents)}${Number.isInteger(o.returnedPlatformFeeCents)?` · PayPal returned ${money(o.returnedPlatformFeeCents)}`:''}`:'retained platform fee: shown after PayPal confirms the refund'}</p>
         <p>Reservation deadline: {new Date(o.expiresAt).toLocaleString()}</p>
         {o.status==='reserved'&&<button type="button" onClick={()=>run('prepare',o.id)}>Create PayPal test payment</button>}
         {o.approvalUrl&&<p><a href={o.approvalUrl} target="_blank" rel="noopener noreferrer">Approve with a separate sandbox buyer account</a></p>}
@@ -54,7 +56,7 @@ export default function BeautySandboxCheckout({catalog,disabled}){
         {o.status==='paid'&&(o.refundStatus||'none')==='none'&&!o.paymentReview&&<>
           {(o.fulfillmentStatus||'processing')==='processing'&&<button type="button" onClick={()=>run('ready',o.id)}>Mark sandbox pickup ready</button>}
           {o.fulfillmentStatus==='ready'&&<button type="button" onClick={()=>run('collected',o.id)}>Mark sandbox pickup collected</button>}{' '}
-          <button type="button" onClick={()=>{if(window.confirm('Refund '+money(o.refundAmountCents ?? o.quote.totalBeforeTaxShippingCents)+' under this order’s saved policy? '+(o.platformFeeTreatment==='paypal_proportional'?'PayPal will reverse a proportional share of the $2.50 platform fee.':'This historical order includes return of the buyer fee and IFCDC commission.')))void run('refund',o.id);}}>{o.platformFeeTreatment==='paypal_proportional'?"Refund sandbox products":"Refund original sandbox payment"}</button>
+          <button type="button" onClick={()=>{if(window.confirm('Refund '+money(o.refundAmountCents ?? o.quote.totalBeforeTaxShippingCents)+' under this order’s saved policy? '+(o.platformFeeTreatment==='paypal_proportional'?'PayPal will reverse a proportional share of the captured IFCDC platform amount.':'This historical order includes return of the buyer fee and IFCDC commission.')))void run('refund',o.id);}}>{o.platformFeeTreatment==='paypal_proportional'?"Refund sandbox products":"Refund original sandbox payment"}</button>
         </>}
         {o.refundStatus&&o.refundStatus!=='none'&&(o.refundStatus!=='completed'||!Number.isInteger(o.retainedPlatformFeeCents))&&<><button type="button" onClick={()=>run('refundCheck',o.id)}>Recheck refund</button>{' '}
           {['pending','requested'].includes(o.refundStatus)&&<button type="button" onClick={()=>run('refundRetry',o.id)}>Retry same refund request</button>}</>}

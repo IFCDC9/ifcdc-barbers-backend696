@@ -9,6 +9,7 @@ import {quoteBeautyOrder} from '../beautyOrderService.js';
 import {quoteBeautyOrder as legacyQuote} from './beautyLegacyQuote.mjs';
 import {sandboxPurchaseUnits,verifySandboxOrder,usd,cents} from '../beautySandboxPaymentContract.js';
 import {proportionalPlatformFeeCents} from '../beautySandboxRefundContract.js';
+import {publicSandboxOrder} from '../beautySandboxCheckout.js';
 test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BEAUTY_CHECKOUT_DB_TESTS!=='1'},async t=>{
  const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();let tail=Promise.resolve();
  const pool={async connect(){const prior=tail;let release;tail=new Promise(r=>release=r);await prior;return {query:(...args)=>db.query(...args),release};},async query(...args){const c=await this.connect();try{return await c.query(...args);}finally{c.release();}}};
@@ -63,10 +64,13 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
   await t.test('$12.50 capture refunds $10 and retains the fee remainder after PayPal’s proportional return',async()=>{
    const o=await paid(),before=await stock(),count=posts;assert.equal(o.status,'paid');assert.equal(o.quote.totalBeforeTaxShippingCents,1250);
    const [a,b]=await Promise.all([ops.requestRefund(buyer,o.id),ops.requestRefund(buyer,o.id)]);assert.equal(a.refund_status,'completed');assert.equal(b.refund_status,'completed');assert.equal(posts,count+1);
-   assert.equal(a.retained_platform_fee_cents,50);assert.equal(a.returned_platform_fee_cents,200);
-   const rows=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows;assert.equal(Number(rows[0].amount_cents),1000);assert.equal(Number(rows[0].platform_fee_cents),0);assert.equal(rows[0].result.retainedPlatformFeeCents,50);assert.equal(rows[0].result.returnedPlatformFeeCents,200);assert.equal(rows[0].result.reportedPlatformFeeCents,200);assert.equal(rows[0].result.feeReconciled,true);assert.equal(await stock(),before);
+   assert.equal(o.quote.commissionCents,50);assert.equal(o.quote.platformRevenueCents,300);
+   const ledger=(await db.query('SELECT details FROM beauty_sandbox_captures WHERE order_id=$1::uuid',[o.id])).rows[0].details;
+   assert.equal(ledger.buyerPlatformFeeCents,250);assert.equal(ledger.sellerCommissionCents,50);assert.equal(ledger.platformFeeCents,300);
+   assert.equal(a.retained_platform_fee_cents,60);assert.equal(a.returned_platform_fee_cents,240);
+   const rows=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows;assert.equal(Number(rows[0].amount_cents),1000);assert.equal(Number(rows[0].platform_fee_cents),0);assert.equal(rows[0].result.retainedPlatformFeeCents,60);assert.equal(rows[0].result.returnedPlatformFeeCents,240);assert.equal(rows[0].result.reportedPlatformFeeCents,240);assert.equal(rows[0].result.feeReconciled,true);assert.equal(await stock(),before);
    await assert.rejects(ops.restock(buyer,o.id),/returned_merchandise_required/);
-   const confirmed=await ops.confirmReturn(buyer,o.id);assert.equal(confirmed.merchandise_returned,true);assert.equal(confirmed.retained_platform_fee_cents,50);assert.equal(confirmed.inventory_restocked,false);
+   const confirmed=await ops.confirmReturn(buyer,o.id);assert.equal(confirmed.merchandise_returned,true);assert.equal(confirmed.retained_platform_fee_cents,60);assert.equal(confirmed.inventory_restocked,false);
    await ops.confirmReturn(buyer,o.id);
    await ops.restock(buyer,o.id);await ops.restock(buyer,o.id);assert.equal(await stock(),before+1);assert.equal((await db.query('SELECT inventory_restocked FROM beauty_sandbox_orders WHERE id=$1::uuid',[o.id])).rows[0].inventory_restocked,true);
   });
@@ -77,6 +81,7 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
    const o=await paid(true);rejectSeller='SELLERb';const before=posts;assert.equal((await ops.requestRefund(buyer,o.id)).refund_status,'pending');assert.equal(posts,before+1);rejectSeller=null;
    assert.equal((await ops.processRefund(buyer,o.id,true)).refund_status,'completed');assert.equal(posts,before+2);
    const rows=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows;assert.equal(rows.reduce((n,r)=>n+Number(r.amount_cents),0),1500);assert.ok(rows.every(r=>Number(r.platform_fee_cents)===0));
+   const settled=publicSandboxOrder(await checkout.read(buyer,o.id));assert.equal(settled.settlement.length,2);assert.equal(settled.settlement.reduce((n,s)=>n+s.commissionCents,0),75);assert.equal(settled.buyerPlatformFeeCents,250);assert.equal(settled.sellerCommissionCents,75);assert.ok(settled.settlement.every(s=>Number.isInteger(s.processingFeeCents)&&Number.isInteger(s.netCents)));
   });
   await t.test('PayPal capability rejection stays held and the capture is not posted again',async()=>{
    const o=await paid(),before=posts,beforeAttempts=refundAttempts,beforeStock=await stock();denyZero=true;
@@ -89,10 +94,10 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
     await assert.rejects(ops.restock(buyer,o.id));assert.equal(await stock(),beforeStock);
    }finally{denyZero=false;}
   });
-  await t.test('completed $10 refund with the $2 proportional fee return rechecks with GET only',async()=>{
-   const o=await paid(),before=posts,beforeStock=await stock();returnedFee=200;
+  await t.test('completed $10 refund with the proportional platform-amount return rechecks with GET only',async()=>{
+   const o=await paid(),before=posts,beforeStock=await stock();returnedFee=240;
    try{
-    const done=await ops.requestRefund(buyer,o.id);assert.equal(done.refund_status,'completed');assert.equal(done.retained_platform_fee_cents,50);assert.equal(posts,before+1);
+    const done=await ops.requestRefund(buyer,o.id);assert.equal(done.refund_status,'completed');assert.equal(done.retained_platform_fee_cents,60);assert.equal(posts,before+1);
     const row=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows[0];assert.ok(row.provider_refund_id);
     assert.equal((await ops.processRefund(buyer,o.id,true)).refund_status,'completed');assert.equal(posts,before+1);
     await assert.rejects(ops.restock(buyer,o.id),/returned_merchandise_required/);assert.equal(await stock(),beforeStock);
@@ -114,7 +119,7 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
    try{
     const done=await ops.requestRefund(buyer,o.id);assert.equal(done.refund_status,'completed');assert.equal(done.retained_platform_fee_cents,null);assert.equal(posts,before+1);assert.equal(refundAttempts,beforeAttempts+1);
     const row=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[o.id])).rows[0];
-    assert.equal(row.result.issue,'platform_fee_retention_unverified');assert.equal(row.result.amountCents,1000);assert.equal(row.result.reportedPlatformFeeCents,null);assert.equal(row.result.originalPlatformFeeCents,250);assert.equal(row.result.retainedPlatformFeeCents,null);
+    assert.equal(row.result.issue,'platform_fee_retention_unverified');assert.equal(row.result.amountCents,1000);assert.equal(row.result.reportedPlatformFeeCents,null);assert.equal(row.result.originalPlatformFeeCents,300);assert.equal(row.result.retainedPlatformFeeCents,null);
     assert.equal(row.result.requestBody.amount.value,'10.00');assert.equal(row.result.requestBody.payment_instruction,undefined);assert.ok(row.provider_refund_id);
     assert.equal((await ops.processRefund(buyer,o.id,false)).refund_status,'completed');
     assert.equal((await ops.processRefund(buyer,o.id,true)).refund_status,'completed');
@@ -122,6 +127,15 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
     await assert.rejects(ops.confirmReturn(buyer,o.id),/platform_fee_unverified/);
     await assert.rejects(ops.restock(buyer,o.id),/platform_fee_unverified/);assert.equal(await stock(),beforeStock);
    }finally{omitRefundFee=false;}
+  });
+  await t.test('historical zero-commission $10 refund keeps the certified $2.00 return and $0.50 remainder',async()=>{
+   const id=randomUUID(),items=[{productId:'a',quantity:1}],q={pricingPolicy:'flat_buyer_fee_v2',refundPolicy:'proportional_platform_fee_v1',commissionPayer:'none',subtotalCents:1000,commissionCents:0,sellerNetCents:1000,platformRevenueCents:250,platformFeeCents:250,totalBeforeTaxShippingCents:1250,sandbox:true,lines:[{productId:'a',sellerId:'a',name:'Test a',quantity:1,unitPriceCents:1000}],sellerAllocations:[{sellerId:'a',grossCents:1000,commissionCents:0,netBeforeProcessingCents:1000}]};
+   const order={id,quote:q,bindings:[{sellerId:'a',merchantId:'SELLERa',sellerScopedOrder:true}],paypal_order_id:'ORDER'+(++seq)};
+   const remote={id:order.paypal_order_id,intent:'CAPTURE',purchase_units:sandboxPurchaseUnits(order,'PARTNER1'),status:'APPROVED'};orders.set(remote.id,remote);
+   await db.query("INSERT INTO beauty_sandbox_orders(id,buyer_id,request_key,basket_hash,partner_client_id,partner_id,status,quote,bindings,paypal_order_id) VALUES($1::uuid,$2::uuid,$3::uuid,'flat-hist','APP1','PARTNER1','paypal_created',$4::jsonb,$5::jsonb,$6)",[id,buyer,randomUUID(),JSON.stringify(q),JSON.stringify(order.bindings),remote.id]);
+   const paidOrder=await checkout.capture(buyer,id);assert.equal(paidOrder.status,'paid');assert.equal(paidOrder.quote.pricingPolicy,'flat_buyer_fee_v2');
+   const done=await ops.requestRefund(buyer,id);assert.equal(done.refund_status,'completed');assert.equal(done.retained_platform_fee_cents,50);assert.equal(done.returned_platform_fee_cents,200);
+   const row=(await db.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[id])).rows[0];assert.equal(Number(row.amount_cents),1000);assert.equal(Number(row.platform_fee_cents),0);assert.equal(row.result.originalPlatformFeeCents,250);
   });
   await t.test('historical fee-return rejection stays historical and does not fall back to the new policy',async()=>{
    const o=await paid(false,true);assert.equal(o.quote.totalBeforeTaxShippingCents,1150);assert.equal((await ops.requestRefund(buyer,o.id)).refund_status,'review_required');

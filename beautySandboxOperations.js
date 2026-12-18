@@ -59,7 +59,7 @@ export function createSandboxOperations({pool,provider,env=process.env}){
     const caps=(await c.query('SELECT * FROM beauty_sandbox_captures WHERE order_id=$1::uuid',[id])).rows;
     if(!caps.length||caps.reduce((n,c)=>n+c.details.grossCents,0)!==order.quote.totalBeforeTaxShippingCents+(Number.isSafeInteger(order.quote.taxCents)?order.quote.taxCents:0))throw Error('verified_payment_required');
     for(const cap of sandboxRefundTargets(order,caps,provider.config.partnerId))await c.query('INSERT INTO beauty_sandbox_refunds(capture_id,order_id,request_id,merchant_id,amount_cents,platform_fee_cents) VALUES($1,$2::uuid,$3::uuid,$4,$5,$6)',[cap.captureId,id,randomUUID(),cap.merchantId,cap.amountCents,cap.platformFeeCents]);
-    await c.query("UPDATE beauty_sandbox_orders SET refund_status='requested',fulfillment_status='halted' WHERE id=$1::uuid",[id]);await event(c,id,order.quote.pricingPolicy==='flat_buyer_fee_v2'?'product_refund_requested_proportional_fee':'full_refund_requested');
+    await c.query("UPDATE beauty_sandbox_orders SET refund_status='requested',fulfillment_status='halted' WHERE id=$1::uuid",[id]);await event(c,id,order.quote.pricingPolicy==='flat_buyer_fee_v2'||order.quote.pricingPolicy==='buyer_fee_seller_commission_v1'?'product_refund_requested_proportional_fee':'full_refund_requested');
    });
    return this.processRefund(buyer,id,true);
   },

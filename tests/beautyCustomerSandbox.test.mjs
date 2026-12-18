@@ -39,7 +39,8 @@ test('HTTP trial checks current account, locks identity to token, and limits cus
  assert.equal((await request('/orders/'+id,'other')).status,404);
  assert.equal((await request('/orders','buyer',{items:[],pricingPolicy:'seller_commission_v1',acceptFeePolicy:true})).status,409);
  assert.equal((await request('/orders','buyer',{items:[],pricingPolicy:'flat_buyer_fee_v2'})).status,409);
- const res=await request('/orders','buyer',{buyerId:other,requestKey:'key',items:[{productId:'p',quantity:1}],priceCents:1,pricingPolicy:'flat_buyer_fee_v2',acceptFeePolicy:true});assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');assert.equal(seen.at(-1)[1],buyer);assert.equal(seen.at(-1).length,4);
+ assert.equal((await request('/orders','buyer',{items:[{productId:'p',quantity:1}],pricingPolicy:'flat_buyer_fee_v2',acceptFeePolicy:true})).status,409);
+ const res=await request('/orders','buyer',{buyerId:other,requestKey:'key',items:[{productId:'p',quantity:1}],priceCents:1,pricingPolicy:'buyer_fee_seller_commission_v1',acceptFeePolicy:true});assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');assert.equal(seen.at(-1)[1],buyer);assert.equal(seen.at(-1).length,4);
  const before=seen.length;for(const action of ['refund','ready','collected','confirmReturn','restock','constructor'])assert.equal((await request('/orders/'+id+'/'+action,'buyer',{})).status,404);assert.equal(seen.length,before);
  assert.equal((await request('/orders/'+id+'/capture','buyer',{})).status,200);assert.equal(seen.at(-1)[1],buyer);
  env.BEAUTY_CUSTOMER_SANDBOX_ENABLED='0';assert.equal((await request('/orders/'+id+'/capture','buyer',{})).status,403);assert.equal((await request('/orders')).status,200);assert.equal((await request('/orders/'+id+'/reconcile','buyer',{})).status,200);

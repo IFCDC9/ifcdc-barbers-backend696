@@ -5,10 +5,12 @@ Sandbox certification is accepted. This revision prepares production activation 
 ## Certified sandbox safeguards kept
 
 - One $2.50 buyer platform fee per completed order
-- Zero seller commission
+- 5% seller commission on the product subtotal for new quotes
+- Buyer fee and seller commission recorded separately and allocated to IFCDC through PayPal marketplace platform fees
 - Product refund returns the product price
-- PayPal reverses a proportional platform-fee share, rounded half-up to the nearest cent
-- The certified $10 refund of a $12.50 capture remains $2.00 returned and $0.50 retained
+- PayPal reverses a proportional platform-amount share, rounded half-up to the nearest cent
+- The certified $10 refund of a $12.50 zero-commission capture remains $2.00 returned and $0.50 retained
+- A new $10 order captures a $3.00 IFCDC platform amount; a $10 product refund returns $2.40 and retains $0.60
 - Restock stays one Founder action after a completed refund, reconciled fee, and confirmed returned merchandise
 - Duplicate payment and refund keys stay in place
 
@@ -28,7 +30,7 @@ Until those gates pass, customer checkout continues to report that real payments
 
 ## Tax
 
-Sandbox orders keep simulated zero tax. Live orders add tax on the product subtotal only, using integer half-up cents. Shipping stays pickup-only and zero. A product refund returns the product price plus the tax collected on those products. The $2.50 platform fee is not refunded as a customer line; PayPal reverses the proportional share.
+Sandbox orders keep simulated zero tax. Live orders add tax on the product subtotal only, using integer half-up cents. Shipping stays pickup-only and zero. A product refund returns the product price plus the tax collected on those products. The buyer fee and seller commission are not refunded as customer lines; PayPal reverses the proportional share of the captured IFCDC platform amount.
 
 ## Migrations
 

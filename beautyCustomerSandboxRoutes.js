@@ -20,7 +20,7 @@ export function customerSandboxOrder(row){
  return {...beautyRefundTerms(q),...reconciledFeeAmounts(row),id:row.id,status:row.status,sandbox:true,createdAt:row.created_at,expiresAt:row.expires_at,
   pickupStatus:row.fulfillment_status||'processing',refundStatus:row.refund_status||'none',reviewRequired:row.payment_review===true||row.status==='review_required',
   approvalUrl:row.status==='paypal_created'?row.approval_url:null,
-  quote:{lines:q.lines.map(l=>({productId:l.productId,name:l.name,quantity:l.quantity,unitPriceCents:l.unitPriceCents,pickupLocation:l.pickupLocation})),subtotalCents:q.subtotalCents,platformFeeCents:q.platformFeeCents,totalCents:q.totalBeforeTaxShippingCents}};
+  quote:{lines:q.lines.map(l=>({productId:l.productId,name:l.name,quantity:l.quantity,unitPriceCents:l.unitPriceCents,pickupLocation:l.pickupLocation})),subtotalCents:q.subtotalCents,platformFeeCents:q.platformFeeCents,commissionCents:q.commissionCents,totalCents:q.totalBeforeTaxShippingCents}};
 }
 export function createBeautyCustomerSandboxRouter({query,resolveToken,getPool=getBeautyDbPool,provider=createBeautyPayPalProvider(),env=process.env,createService=createSandboxCheckout}={}){
  const router=express.Router();
