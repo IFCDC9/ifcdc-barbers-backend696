@@ -32,9 +32,15 @@ export function proportionalPlatformFeeCents(originalFeeCents,refundAmountCents,
  if(!Number.isSafeInteger(originalFeeCents)||originalFeeCents<0)return null;
  if(!Number.isSafeInteger(refundAmountCents)||refundAmountCents<=0)return null;
  if(!Number.isSafeInteger(captureGrossCents)||captureGrossCents<=0||refundAmountCents>captureGrossCents)return null;
- const product=originalFeeCents*refundAmountCents;
- if(product%captureGrossCents!==0)return null;
- return product/captureGrossCents;
+ // A full capture refund returns the original fee. Partial shares use integer
+ // half-up rounding to the nearest cent, so a non-divisible proportion is not guessed
+ // with floating point and is not left unverified solely because it is fractional.
+ if(refundAmountCents===captureGrossCents)return originalFeeCents;
+ const product=BigInt(originalFeeCents)*BigInt(refundAmountCents);
+ const gross=BigInt(captureGrossCents);
+ const rounded=Number((product*2n+gross)/(gross*2n));
+ if(!Number.isSafeInteger(rounded)||rounded<0||rounded>originalFeeCents)return null;
+ return rounded;
 }
 export function verifySandboxRefund(data,row,capture,source={}){
  const fee=Number(row.platform_fee_cents);

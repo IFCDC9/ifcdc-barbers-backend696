@@ -7,10 +7,15 @@ import { sandboxPurchaseUnits,verifySandboxOrder,safeSandboxApprovalLink } from 
 export function assertSandboxCheckout(provider,env=process.env){
   if(env.BEAUTY_SANDBOX_CHECKOUT_ENABLED!=='1'||!provider.config.configured||provider.config.environment!=='sandbox')throw Error('sandbox_checkout_disabled');
 }
-const REFUND_VIEW_COLUMNS=`o.*,
+export const REFUND_VIEW_COLUMNS=`o.*,
  (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'retainedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS retained_platform_fee_cents,
  (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'returnedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS returned_platform_fee_cents,
  (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.result->>'issue' IS NOT NULL AND COALESCE((r.result->>'feeReconciled')::boolean,false)=false LIMIT 1) AS refund_issue`;
+export async function loadSandboxOrderView(db,id){
+  const r=await db.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE o.id=$1::uuid`,[id]);
+  if(!r.rows[0])throw Error('sandbox_order_not_found');
+  return r.rows[0];
+}
 export function publicSandboxOrder(row){
   const terms=row.quote?beautyRefundTerms(row.quote):{};
   const fees=reconciledFeeAmounts(row);

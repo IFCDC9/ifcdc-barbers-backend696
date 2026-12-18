@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {assertSandboxCheckout} from './beautySandboxCheckout.js';
+import {assertSandboxCheckout,loadSandboxOrderView} from './beautySandboxCheckout.js';
 import {verifySandboxOrder} from './beautySandboxPaymentContract.js';
 import {refundRequestBody,verifySandboxRefund,sandboxRefundTargets,PUBLIC_REFUND_ISSUES} from './beautySandboxRefundContract.js';
 const {isNonRetryablePayPalRefundIssue} = createRequire(import.meta.url)('./paypalRefund.cjs');
@@ -144,9 +144,9 @@ export function createSandboxOperations({pool,provider,env=process.env}){
     const order=await lock(c,buyer,id);if(order.refund_status!=='completed')throw Error('verified_full_refund_required');
     const rows=(await c.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[id])).rows;
     if(!rows.length||!rows.every(feeReconciled))throw Error('platform_fee_unverified');
-    if(order.merchandise_returned)return order;
-    const r=await c.query('UPDATE beauty_sandbox_orders SET merchandise_returned=true WHERE id=$1::uuid RETURNING *',[id]);
-    await event(c,id,'returned_merchandise_confirmed');return r.rows[0];
+    if(order.merchandise_returned)return loadSandboxOrderView(c,id);
+    await c.query('UPDATE beauty_sandbox_orders SET merchandise_returned=true WHERE id=$1::uuid',[id]);
+    await event(c,id,'returned_merchandise_confirmed');return loadSandboxOrderView(c,id);
    });
   },
   async restock(buyer,id){
@@ -155,11 +155,11 @@ export function createSandboxOperations({pool,provider,env=process.env}){
     const rows=(await c.query('SELECT * FROM beauty_sandbox_refunds WHERE order_id=$1::uuid',[id])).rows;
     if(!rows.length||!rows.every(feeReconciled))throw Error('platform_fee_unverified');
     if(!order.merchandise_returned)throw Error('returned_merchandise_required');
-    if(order.inventory_restocked)return order;
+    if(order.inventory_restocked)return loadSandboxOrderView(c,id);
     const result=await c.query('SELECT catalog FROM beauty_catalog_state WHERE id=1 FOR UPDATE'),cat=result.rows[0]?.catalog;if(!cat)throw Error('inventory_review_required');
     for(const l of order.quote.lines){const p=cat.products.find(p=>p.id===l.productId&&p.sellerId===l.sellerId);if(!p||!Number.isSafeInteger(p.stock+l.quantity))throw Error('inventory_review_required');p.stock+=l.quantity;}
     await c.query('UPDATE beauty_catalog_state SET catalog=$1::jsonb,revision=revision+1 WHERE id=1',[JSON.stringify(cat)]);
-    const r=await c.query('UPDATE beauty_sandbox_orders SET inventory_restocked=true WHERE id=$1::uuid RETURNING *',[id]);await event(c,id,'returned_items_restocked');return r.rows[0];
+    await c.query('UPDATE beauty_sandbox_orders SET inventory_restocked=true WHERE id=$1::uuid',[id]);await event(c,id,'returned_items_restocked');return loadSandboxOrderView(c,id);
    });
   }
  };

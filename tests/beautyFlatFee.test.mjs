@@ -4,7 +4,7 @@ import {beautyBagTotals,beautyRefundTerms,BEAUTY_PRICING_POLICY} from '../client
 import {quoteBeautyOrder} from '../beautyOrderService.js';
 import {sandboxPurchaseUnits,verifySandboxOrder,usd,cents} from '../beautySandboxPaymentContract.js';
 import {createRequire} from 'node:module';
-import {sandboxRefundTargets,refundRequestBody,verifySandboxRefund} from '../beautySandboxRefundContract.js';
+import {sandboxRefundTargets,refundRequestBody,verifySandboxRefund,proportionalPlatformFeeCents} from '../beautySandboxRefundContract.js';
 const {buildCaptureRefundBody} = createRequire(import.meta.url)('../paypalRefund.cjs');
 const catalog={sellers:[{id:'a',name:'A',status:'approved'},{id:'b',name:'B',status:'approved'}],products:[{id:'one',sellerId:'a',name:'One',brand:'Test',status:'published',category:'Hair care',priceCents:1000,stock:2,fulfillment:['pickup'],pickupLocation:'Test location'},{id:'two',sellerId:'b',name:'Two',brand:'Test',status:'published',category:'Hair care',priceCents:500,stock:2,fulfillment:['pickup'],pickupLocation:'Test location'}]};
 const order=(multi=false)=>({id:'order-id',paypal_order_id:'PAYPAL1',bindings:[{sellerId:'a',merchantId:'SELLER1'},{sellerId:'b',merchantId:'SELLER2'}],quote:quoteBeautyOrder(catalog,[{productId:'one',quantity:1},...(multi?[{productId:'two',quantity:1}]:[])])});
@@ -54,6 +54,23 @@ test('unexpected fee refunds, wrong policy, and mismatched capture cannot be acc
  assert.equal(verifySandboxRefund(proven,row,capture).issue,'platform_fee_retention_unverified');
  assert.equal(verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(250)}]}},row,capture,source).issue,'platform_fee_not_proportional');
  assert.equal(verifySandboxRefund({...proven,amount:usd(1250)},row,capture,source).issue,'amount_mismatch');
+});
+test('proportional fee uses integer half-up cents and keeps the certified $10 share exact',()=>{
+ assert.equal(proportionalPlatformFeeCents(250,1000,1250),200);
+ assert.equal(proportionalPlatformFeeCents(250,1250,1250),250);
+ assert.equal(proportionalPlatformFeeCents(0,500,500),0);
+ assert.equal(proportionalPlatformFeeCents(250,500,750),167);
+ assert.equal(proportionalPlatformFeeCents(1,1,2),1);
+ assert.equal(proportionalPlatformFeeCents(250,1000.5,1250),null);
+ assert.equal(proportionalPlatformFeeCents(250,1300,1250),null);
+ const row={capture_id:'CAPTURE0',request_id:'request',amount_cents:500,platform_fee_cents:0};
+ const response={id:'REFUND1',custom_id:'request',status:'COMPLETED',amount:usd(500),links:[{rel:'up',method:'GET',href:'https://api-m.sandbox.paypal.com/v2/payments/captures/CAPTURE0'}]};
+ const capture={status:'PARTIALLY_REFUNDED',amount:usd(750)};
+ const source={originalPlatformFeeCents:250,captureGrossCents:750};
+ const rounded=verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(167)}]}},row,capture,source);
+ assert.equal(rounded.status,'completed');assert.equal(rounded.feeReconciled,true);assert.equal(rounded.returnedPlatformFeeCents,167);assert.equal(rounded.retainedPlatformFeeCents,83);
+ const truncated=verifySandboxRefund({...response,seller_payable_breakdown:{platform_fees:[{amount:usd(166)}]}},row,capture,source);
+ assert.equal(truncated.status,'completed');assert.equal(truncated.issue,'platform_fee_not_proportional');assert.equal(truncated.retainedPlatformFeeCents,null);assert.equal(truncated.feeReconciled,false);
 });
 test('invalid saved refund amounts fail before requesting money',()=>{
  for(const change of [{amount_cents:0},{amount_cents:1000.5},{platform_fee_cents:-1},{platform_fee_cents:1001},{platform_fee_cents:'bad'}])assert.throws(()=>refundRequestBody({amount_cents:1000,platform_fee_cents:0,request_id:'request',...change}),/refund_request_invalid/);
