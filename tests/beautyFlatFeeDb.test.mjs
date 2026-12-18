@@ -8,6 +8,7 @@ import {createSandboxWebhookStore} from '../beautySandboxWebhooks.js';
 import {quoteBeautyOrder} from '../beautyOrderService.js';
 import {quoteBeautyOrder as legacyQuote} from './beautyLegacyQuote.mjs';
 import {sandboxPurchaseUnits,verifySandboxOrder,usd,cents} from '../beautySandboxPaymentContract.js';
+import {proportionalPlatformFeeCents} from '../beautySandboxRefundContract.js';
 test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BEAUTY_CHECKOUT_DB_TESTS!=='1'},async t=>{
  const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();let tail=Promise.resolve();
  const pool={async connect(){const prior=tail;let release;tail=new Promise(r=>release=r);await prior;return {query:(...args)=>db.query(...args),release};},async query(...args){const c=await this.connect();try{return await c.query(...args);}finally{c.release();}}};
@@ -34,7 +35,7 @@ test('flat fee refund PostgreSQL verification and recovery',{skip:process.env.BE
    const capture=path.split('/')[4],unit=[...orders.values()].flatMap(o=>o.purchase_units).find(u=>u.payments?.captures.some(c=>c.id===capture));assert.ok(unit);
    assert.equal(opt.merchantId,unit.payee.merchant_id);assert.equal(opt.body.payment_instruction,undefined);assert.equal(opt.body.note_to_payer,'IFCDC sandbox refund');assert.equal(opt.body.custom_id,opt.requestId);
    const original=unit.payment_instruction.platform_fees?.[0]?cents(unit.payment_instruction.platform_fees[0].amount):0,gross=cents(unit.amount),refunded=cents(opt.body.amount);
-   const proportional=gross>0&&(original*refunded)%gross===0?(original*refunded)/gross:null;
+   const proportional=proportionalPlatformFeeCents(original,refunded,gross);
    const reported=returnedFee==null?proportional:returnedFee;
    const response={id:'REFUND'+posts,custom_id:opt.body.custom_id,status:'COMPLETED',amount:opt.body.amount,seller_payable_breakdown:omitRefundFee||reported==null?{net_amount:usd(cents(opt.body.amount))}:{platform_fees:[{amount:usd(reported)}],net_amount:usd(cents(opt.body.amount)-reported)},links:[{rel:'up',method:'GET',href:'https://api-m.sandbox.paypal.com/v2/payments/captures/'+capture}]};
    refunds.set(response.id,response);unit.payments.captures[0].status='PARTIALLY_REFUNDED';unit.payments.refunds=[{id:response.id}];

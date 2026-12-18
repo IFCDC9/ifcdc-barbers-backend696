@@ -6,7 +6,7 @@ The proportional fee treatment is disclosed in the bag, customer checkout, saved
 
 ## Install
 
-Apply after the selected-account customer checkout patch (8a233fc). The operations migration adds merchandise_returned. Keep all marketplace payment flags and credentials in sandbox. Do not apply this migration to production from this revision.
+Apply after the selected-account customer checkout patch (8a233fc). The operations migration adds merchandise_returned. Keep all marketplace payment flags and credentials in sandbox. Do not apply this migration to production from this revision. Production Barbers schema stays on `src/db/migrate.js`. The d8ui boot ensure for `merchandise_returned` runs only when `RENDER_SERVICE_ID` is the isolated sandbox service.
 
 Portable validation:
 
@@ -34,7 +34,7 @@ The previous PLATFORM_FEE_NOT_ENABLED error identified a missing permission for 
 
 All stored seller_commission_v1 orders retain their original prices and full-payment/fee-return refund policy. Existing blocked refund requests retain their amounts, identifiers and review holds. The $11.50 orders already tested are not converted to $12.50 orders or $10 retained-fee refunds. New drafts use current pricing; existing draft retry keys return the original saved snapshot. Old fee-return requests may remain blocked under PayPal case #18856750.
 
-The historical quote helper under tests is intentionally frozen at the previous deployed policy to test backward compatibility; it is not production pricing. Current and legacy refunds verify expected amounts per capture and per saved policy. A completed product refund means the customer received the product amount. The retained fee is shown only when PayPal reports the exact proportional return. A missing or non-proportional fee amount does not invent a retained figure and blocks restock. External refunds still require review and never blindly restock items.
+The historical quote helper under tests is intentionally frozen at the previous deployed policy to test backward compatibility; it is not production pricing. Current and legacy refunds verify expected amounts per capture and per saved policy. A completed product refund means the customer received the product amount. The retained fee is shown only when PayPal reports the proportional return, rounded half-up to the nearest cent with integer arithmetic. The certified $10 refund of a $12.50 capture remains exactly $2.00 returned and $0.50 retained. A missing fee, or a reported amount that does not match that rounded share, does not invent a retained figure and blocks restock. External refunds still require review and never blindly restock items.
 
 Notifications, seller self-service, actual tax/shipping, chargeback handling, and live-marketplace onboarding remain separate release work. This patch does not open live customer payments or send messages.
 
