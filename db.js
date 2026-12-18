@@ -88,3 +88,18 @@ export async function dbQuery(text, params) {
   const p = getDbPool();
   return await p.query(text, params);
 }
+
+let beautyPool = null;
+export function getBeautyDbPool(env = process.env) {
+  const live = String(env.BEAUTY_LIVE_CHECKOUT_ENABLED || "").trim() === "1";
+  const raw = live ? String(env.BEAUTY_DATABASE_URL || "").trim() : "";
+  if (!live || !raw) return getDbPool();
+  if (beautyPool) return beautyPool;
+  beautyPool = new Pool({
+    connectionString: stripSslQueryFromUrl(preferSupabaseTransactionPooler(raw)),
+    ssl: { rejectUnauthorized: false },
+    max: Number(env.PG_POOL_MAX || 2),
+    connectionTimeoutMillis: Number(env.PG_CONNECT_TIMEOUT_MS || 12_000),
+  });
+  return beautyPool;
+}

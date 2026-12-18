@@ -2,19 +2,20 @@ import {BEAUTY_PRICING_POLICY} from './client/src/lib/beautyOrderPricing.js';
 import {createSandboxOperations} from './beautySandboxOperations.js';
 import {createSandboxWebhookStore} from './beautySandboxWebhooks.js';
 import express from 'express';
-import { getDbPool } from './db.js';
+import { getBeautyDbPool } from './db.js';
 import { createBeautyPayPalProvider } from './beautySellerPayments.js';
-import { createSandboxCheckout,assertSandboxCheckout,publicSandboxOrder } from './beautySandboxCheckout.js';
+import { createSandboxCheckout,publicSandboxOrder } from './beautySandboxCheckout.js';
+import { assertBeautyCheckout } from './beautyCheckoutGate.js';
 // Mounted only behind the existing Founder JWT + current DB-role middleware.
-export function createSandboxCheckoutRouter({getPool=getDbPool,provider=createBeautyPayPalProvider(),env=process.env}={}){
+export function createSandboxCheckoutRouter({getPool=getBeautyDbPool,provider=createBeautyPayPalProvider(),env=process.env}={}){
   const router=express.Router();
   router.use(express.json({limit:'32kb'}));
-  router.use((_req,res,next)=>{try{assertSandboxCheckout(provider,env);next();}catch{res.status(503).json({error:'sandbox_checkout_disabled'});}});
+  router.use((_req,res,next)=>{try{assertBeautyCheckout(provider,env);next();}catch(e){res.status(503).json({error:e.message==='live_checkout_not_ready'?'live_checkout_not_ready':'sandbox_checkout_disabled'});}});
   const operations=()=>createSandboxOperations({pool:getPool(),provider,env});
   const webhooks=()=>createSandboxWebhookStore({pool:getPool(),provider,env});
   const service=()=>createSandboxCheckout({pool:getPool(),provider,env});
   function error(res,e){
-    const known=['sandbox_refunds_disabled','verified_payment_required','verified_full_refund_required','platform_fee_unverified','returned_merchandise_required','invalid_fulfillment_state','invalid_fulfillment_transition','refund_not_requested','refund_verification_failed','seller_provider_request_failed','seller_provider_auth_failed','payment_verification_failed','invalid_approval_link','payment_status_unknown','invalid_request_key','Invalid basket','order_key_conflict','sandbox_limit_100_usd','sandbox_pickup_only','too_many_sellers','seller_not_authorized','sandbox_order_expired','paypal_approval_required','capture_must_be_reconciled','inventory_review_required','unexpected_capture_requires_review'];
+    const known=['sandbox_refunds_disabled','live_refunds_disabled','live_checkout_not_ready','tax_treatment_unconfigured','verified_payment_required','verified_full_refund_required','platform_fee_unverified','returned_merchandise_required','invalid_fulfillment_state','invalid_fulfillment_transition','refund_not_requested','refund_verification_failed','seller_provider_request_failed','seller_provider_auth_failed','payment_verification_failed','invalid_approval_link','payment_status_unknown','invalid_request_key','Invalid basket','order_key_conflict','sandbox_limit_100_usd','sandbox_pickup_only','too_many_sellers','seller_not_authorized','sandbox_order_expired','paypal_approval_required','capture_must_be_reconciled','inventory_review_required','unexpected_capture_requires_review'];
     if(e.message==='sandbox_order_not_found')return res.status(404).json({error:e.message});
     if(known.includes(e.message))return res.status(409).json({error:e.message});
     return res.status(503).json({error:'sandbox_checkout_unavailable'});

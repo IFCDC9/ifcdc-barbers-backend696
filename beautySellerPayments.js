@@ -18,7 +18,7 @@ export function beautyPaymentConfig(env=process.env) {
 }
 export function publicBeautyPaymentConfig(config) {
   return {environment:config.environment,enabled:config.enabled,configured:config.configured,missing:config.missing,
-    checkoutEnabled:false,requiresPartnerApproval:true};
+    checkoutEnabled:false,requiresPartnerApproval:true,liveCheckoutEnabled:false};
 }
 export function sellerConnectionSummary(row) {
   return {status:row?.status || 'not_connected',lastCheckedAt:row?.checked_at || null,

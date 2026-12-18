@@ -19,7 +19,8 @@ export function beautyRefundTerms(quote){
   if(!FLAT_REFUND_POLICIES.has(quote.refundPolicy)||quote.platformFeeCents!==250||quote.commissionCents!==0||quote.commissionPayer!=='none'||!Number.isSafeInteger(quote.subtotalCents)||quote.subtotalCents<=0||quote.totalBeforeTaxShippingCents!==quote.subtotalCents+250)throw Error('refund_policy_invalid');
   // The product amount is refunded. PayPal reverses a proportional share of the $2.50 fee.
   // The retained amount is filled from the PayPal refund, not assumed here.
-  return {refundPolicy:quote.refundPolicy,refundAmountCents:quote.subtotalCents,originalPlatformFeeCents:250,retainedPlatformFeeCents:null,returnedPlatformFeeCents:null,platformFeeTreatment:'paypal_proportional'};
+  const taxCents=Number.isSafeInteger(quote.taxCents)&&quote.taxCents>0?quote.taxCents:0;
+  return {refundPolicy:quote.refundPolicy,refundAmountCents:quote.subtotalCents+taxCents,originalPlatformFeeCents:250,retainedPlatformFeeCents:null,returnedPlatformFeeCents:null,platformFeeTreatment:'paypal_proportional'};
  }
  if(quote?.pricingPolicy!=='seller_commission_v1')throw Error('refund_policy_invalid');
  return {refundPolicy:'legacy_full_payment',refundAmountCents:quote.totalBeforeTaxShippingCents,originalPlatformFeeCents:0,retainedPlatformFeeCents:0,returnedPlatformFeeCents:null,platformFeeTreatment:'legacy_full_payment'};

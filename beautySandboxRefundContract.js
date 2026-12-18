@@ -54,7 +54,8 @@ export function verifySandboxRefund(data,row,capture,source={}){
  if(row.provider_refund_id&&row.provider_refund_id!==data.id)return hold('refund_id_mismatch');
  const up=data.links?.find(l=>l.rel==='up'&&l.method==='GET')?.href;
  let u;try{u=new URL(up);}catch{return hold('capture_link_mismatch');}
- if(u.protocol!=='https:'||!['api-m.sandbox.paypal.com','api.sandbox.paypal.com'].includes(u.hostname)||u.username||u.password||u.port||u.pathname!=='/v2/payments/captures/'+row.capture_id)return hold('capture_link_mismatch');
+ const apiHosts=source.environment==='live'?['api-m.paypal.com','api.paypal.com']:['api-m.sandbox.paypal.com','api.sandbox.paypal.com'];
+ if(u.protocol!=='https:'||!apiHosts.includes(u.hostname)||u.username||u.password||u.port||u.pathname!=='/v2/payments/captures/'+row.capture_id)return hold('capture_link_mismatch');
  const reported=explicitFeeCents(data.seller_payable_breakdown);
  base.reportedPlatformFeeCents=reported;
  base.capturePlatformFeeCents=explicitFeeCents(capture?.seller_receivable_breakdown);
@@ -90,7 +91,8 @@ export function sandboxRefundTargets(order,captures,partnerId){
   const fee=unit?.payment_instruction.platform_fees?.[0]?.amount;
   if(!unit||seen.has(cap.seller_id)||d.sellerId!==cap.seller_id||d.merchantId!==unit.payee.merchant_id||d.grossCents!==cents(unit.amount)||d.platformFeeCents!==(fee?cents(fee):0))throw Error('verified_payment_required');
   seen.add(cap.seller_id);
-  return {captureId:cap.capture_id,merchantId:d.merchantId,amountCents:productRefund?cents(unit.amount.breakdown.item_total):d.grossCents,platformFeeCents:productRefund?0:d.platformFeeCents};
+  const tax=unit.amount.breakdown.tax_total?cents(unit.amount.breakdown.tax_total):0;
+  return {captureId:cap.capture_id,merchantId:d.merchantId,amountCents:productRefund?cents(unit.amount.breakdown.item_total)+tax:d.grossCents,platformFeeCents:productRefund?0:d.platformFeeCents};
  });
  if(targets.reduce((n,t)=>n+t.amountCents,0)!==terms.refundAmountCents)throw Error('verified_payment_required');
  return targets;

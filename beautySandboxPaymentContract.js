@@ -17,13 +17,13 @@ export function sandboxPurchaseUnits(order,partnerId){
   if(flat&&(quote.sellerAllocations.some(a=>a.commissionCents!==0||a.netBeforeProcessingCents!==a.grossCents)||quote.sellerAllocations.reduce((n,a)=>n+a.grossCents,0)!==quote.subtotalCents))invalid();
   const units=quote.sellerAllocations.map((a,i)=>{
     const binding=bindings.find(b=>b.sellerId===a.sellerId);if(!binding?.merchantId)invalid();
-    const fixed=i===0?quote.platformFeeCents:0,fee=a.commissionCents+fixed;
+    const fixed=i===0?quote.platformFeeCents:0,fee=a.commissionCents+fixed,tax=i===0&&Number.isSafeInteger(quote.taxCents)?quote.taxCents:0;
     return {reference_id:a.sellerId,custom_id:order.id,invoice_id:order.id+'-'+i,
-      description:'IFCDC sandbox pickup test — no real goods',payee:{merchant_id:binding.merchantId},
-      amount:{...usd(a.grossCents+fixed),breakdown:{item_total:usd(a.grossCents),handling:usd(fixed)}},
+      description:quote.sandbox===false?'IFCDC Beauty Supply pickup':'IFCDC sandbox pickup test — no real goods',payee:{merchant_id:binding.merchantId},
+      amount:{...usd(a.grossCents+fixed+tax),breakdown:{item_total:usd(a.grossCents),handling:usd(fixed),...(tax?{tax_total:usd(tax)}:{})}},
       payment_instruction:{disbursement_mode:'INSTANT',...(fee?{platform_fees:[{amount:usd(fee),payee:{merchant_id:partnerId}}]}:{})}};
   });
-  if(units.reduce((sum,u)=>sum+cents(u.amount),0)!==quote.totalBeforeTaxShippingCents)invalid();
+  if(units.reduce((sum,u)=>sum+cents(u.amount),0)!==quote.totalBeforeTaxShippingCents+(Number.isSafeInteger(quote.taxCents)?quote.taxCents:0))invalid();
   return units;
 }
 export function verifySandboxOrder(remote,order,partnerId,{captured=false}={}){
@@ -58,9 +58,10 @@ export function verifySandboxOrder(remote,order,partnerId,{captured=false}={}){
   if(captured&&remote.status!=='COMPLETED')invalid();
   return captures;
 }
-export function safeSandboxApprovalLink(remote){
+export function safeSandboxApprovalLink(remote,environment='sandbox'){
   const href=remote?.links?.find(l=>l.rel==='approve'||l.rel==='payer-action')?.href;
   let u;try{u=new URL(href);}catch{throw Error('invalid_approval_link');}
-  if(u.protocol!=='https:'||!['www.sandbox.paypal.com','sandbox.paypal.com'].includes(u.hostname)||u.username||u.password||u.port)throw Error('invalid_approval_link');
+  const hosts=environment==='live'?['www.paypal.com','paypal.com']:['www.sandbox.paypal.com','sandbox.paypal.com'];
+  if(u.protocol!=='https:'||!hosts.includes(u.hostname)||u.username||u.password||u.port)throw Error('invalid_approval_link');
   return u.href;
 }

@@ -56,7 +56,7 @@ export default function BeautyCustomerCheckout({items}){
  }
  return <section className="beauty-customer-checkout" aria-label="Checkout and my orders">
   <h3>Checkout &amp; my orders</h3>
-  <p>Real customer payments are not open yet.</p>
+  <p>Real customer payments are not open yet. A product refund returns the product price, and PayPal reverses a proportional share of the $2.50 platform fee. Live tax is shown only after production checkout is enabled.</p>
   {!token?<p><Link to="/login">Sign in</Link> to view your orders.</p>:<>
    {eligible&&<div className="beauty-customer-checkout__notice"><strong>Sandbox trial · test money only</strong><p>Pickup only. Maximum $100 including one $2.50 buyer platform fee. No seller commission. A product refund returns the product price. PayPal reverses a proportional share of the $2.50 platform fee, and IFCDC retains the remainder. Tax and shipping are simulated as zero. Use a separate PayPal sandbox buyer account. Your app sign-in stays the same.</p><p>Reserving holds stock for this order. An expired reservation must be explicitly cancelled before stock is released.</p></div>}
    <fieldset disabled={busy}>
