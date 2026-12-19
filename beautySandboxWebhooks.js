@@ -1,6 +1,6 @@
 import express from 'express';
 import {createHash,randomUUID} from 'node:crypto';
-import {getDbPool} from './db.js';
+import {getBeautyDbPool} from './db.js';
 import {createBeautyPayPalProvider} from './beautySellerPayments.js';
 import {createSandboxCheckout} from './beautySandboxCheckout.js';
 import {createSandboxOperations} from './beautySandboxOperations.js';
@@ -11,13 +11,14 @@ export function sandboxWebhookSummary(event){
  let captureId=id(related.capture_id);
  if(!captureId)for(const link of r.links || []){
   try{const u=new URL(link.href);const match=/^\/v2\/payments\/captures\/([A-Z0-9]{5,64})$/.exec(u.pathname);
-   if(link.rel==='up'&&u.protocol==='https:'&&['api-m.sandbox.paypal.com','api.sandbox.paypal.com'].includes(u.hostname)&&match)captureId=match[1];
+   if(link.rel==='up'&&u.protocol==='https:'&&['api-m.sandbox.paypal.com','api.sandbox.paypal.com','api-m.paypal.com','api.paypal.com'].includes(u.hostname)&&match)captureId=match[1];
   }catch{}
  }
  return {resourceId:id(r.id),orderId:id(related.order_id),captureId,customId:uuid(r.custom_id),merchantId:id(r.merchant_id)};
 }
 export async function verifySandboxWebhook(provider,env,headers,event){
- if(provider.config.environment!=='sandbox'||!provider.config.configured||!env.BEAUTY_PAYPAL_WEBHOOK_ID)throw Error('sandbox_webhooks_not_configured');
+ if(!['sandbox','live'].includes(provider.config.environment)||!provider.config.configured||!env.BEAUTY_PAYPAL_WEBHOOK_ID)throw Error('sandbox_webhooks_not_configured');
+ // Live signature verification stays independent of customer checkout activation.
  if(!id(event?.id)||typeof event.event_type!=='string'||event.event_type.length>128||Buffer.byteLength(JSON.stringify(event))>262144)throw Error('invalid_webhook');
  const keys=['paypal-auth-algo','paypal-cert-url','paypal-transmission-id','paypal-transmission-sig','paypal-transmission-time'];
  for(const key of keys)if(typeof headers[key]!=='string'||!headers[key]||headers[key].length>8192)throw Error('invalid_webhook');
@@ -29,13 +30,13 @@ export async function verifySandboxWebhook(provider,env,headers,event){
 export function createSandboxWebhookStore({pool,provider,env=process.env}){
  const scope=[provider.config.clientId,provider.config.partnerId];
  // Verified events only reconcile existing records; they never create or capture payments.
- const readEnv={...env,BEAUTY_SANDBOX_CHECKOUT_ENABLED:'1'};
+ const readEnv=provider.config.environment==='live'?{...env,BEAUTY_LIVE_CHECKOUT_ENABLED:'1'}:{...env,BEAUTY_SANDBOX_CHECKOUT_ENABLED:'1'};
  const checkout=createSandboxCheckout({pool,provider,env:readEnv}),operations=createSandboxOperations({pool,provider,env:readEnv});
  async function process(event){
   const s=event.resource_summary,type=event.event_type;
   if(type==='MERCHANT.PARTNER-CONSENT.REVOKED'){
    if(!s.merchantId)return false;
-   const changed=await pool.query("UPDATE beauty_seller_payment_accounts SET status='pending',permissions_granted=false,checked_at=now() WHERE environment='sandbox' AND partner_client_id=$1 AND partner_id=$2 AND merchant_id=$3 RETURNING seller_id",[...scope,s.merchantId]);
+   const changed=await pool.query("UPDATE beauty_seller_payment_accounts SET status='pending',permissions_granted=false,checked_at=now() WHERE environment=$4 AND partner_client_id=$1 AND partner_id=$2 AND merchant_id=$3 RETURNING seller_id",[...scope,s.merchantId,provider.config.environment]);
    await pool.query("UPDATE beauty_sandbox_orders SET payment_review=true,fulfillment_status='halted' WHERE partner_client_id=$1 AND partner_id=$2 AND bindings @> $3::jsonb",[...scope,JSON.stringify([{merchantId:s.merchantId}])]);
    return changed.rows.length>0;
   }
@@ -83,7 +84,7 @@ export function createSandboxWebhookStore({pool,provider,env=process.env}){
   async list(){const r=await pool.query('SELECT event_id,event_type,status,attempts,verified_at,processed_at FROM beauty_sandbox_webhook_events WHERE partner_client_id=$1 AND partner_id=$2 ORDER BY verified_at DESC LIMIT 30',scope);return r.rows;}
  };
 }
-export function createSandboxWebhookRouter({getPool=getDbPool,provider=createBeautyPayPalProvider(),env=process.env}={}){
+export function createSandboxWebhookRouter({getPool=getBeautyDbPool,provider=createBeautyPayPalProvider(),env=process.env}={}){
  const router=express.Router();
  router.post('/api/beauty/paypal/sandbox-webhook',express.json({limit:'256kb'}),async(req,res)=>{
   try{await verifySandboxWebhook(provider,env,req.headers,req.body);}

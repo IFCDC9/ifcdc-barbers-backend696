@@ -34,6 +34,6 @@ export default function BeautySellerPaymentConnection({seller,disabled,hasUnsave
     <button type="button" disabled={disabled||busy||hasUnsavedChanges||seller.status!=='approved'} onClick={()=>run('refresh')}>Verify with PayPal</button></div>
     {link&&<p><a href={link} target="_blank" rel="noopener noreferrer">Seller PayPal setup — private link</a></p>}
     <p role="status">{message}</p>
-    <small>Account authorization does not open checkout or move money. The seller completes setup on PayPal.</small>
+    <small>By connecting PayPal, the seller authorizes IFCDC to collect a 5% commission on the product subtotal and the $2.50 buyer platform fee through the PayPal marketplace platform fee. PayPal processing costs are separate and reduce seller net proceeds. Account authorization does not open checkout or move money. The seller completes setup on PayPal.</small>
   </div>;
 }

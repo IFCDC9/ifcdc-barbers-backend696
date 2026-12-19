@@ -17,5 +17,6 @@ test('bag respects stock, removes zero quantities and preserves input',()=>{cons
  test('product images allow HTTPS and reject unsafe URL schemes', () => {
   const product = {id:'photo',name:'Oil',brand:'Brand',seller:'Seller',category:'Hair care',priceCents:1500,stock:1,fulfillment:['shipping']};
   assert.equal(readBeautyCatalog({products:[{...product,imageUrl:'https://example.com/oil.jpg'}]})[0].imageUrl,'https://example.com/oil.jpg');
-  for(const imageUrl of ['javascript:alert(1)','http://example.com/a.jpg','data:image/svg+xml,hello','https://user:pass@example.com/a.jpg']) assert.throws(()=>readBeautyCatalog({products:[{...product,imageUrl}]}));
+  assert.equal(readBeautyCatalog({products:[{...product,imageUrl:'/api/beauty/photos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}]})[0].imageUrl,'/api/beauty/photos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  for(const imageUrl of ['javascript:alert(1)','http://example.com/a.jpg','data:image/svg+xml,hello','https://user:pass@example.com/a.jpg','/api/beauty/photos/../secret']) assert.throws(()=>readBeautyCatalog({products:[{...product,imageUrl}]}));
  });

@@ -16,7 +16,7 @@ Frontend-only SEO for the Render static site `ifcdc-barbers-frontend` (`rootDir:
 
 ## Merge (Founder / KeeKee)
 
-1. Beauty commission test `tests/freeAccessPolicy.test.mjs` (`beautyBagTotals`) is a **pre-existing FAIL** on both `origin/main` and this SHA (`commissionCents` actual `0`, expected `200`). Live policy is `flat_buyer_fee_v2` (no seller commission). Do **not** change commercial pricing to force a pass. This PR does not change `beautyOrderPricing.js`.
+1. Beauty commission test `tests/freeAccessPolicy.test.mjs` (`beautyBagTotals`) now follows the Founder-approved 5% seller commission and $2.50 buyer fee. Historical `flat_buyer_fee_v2` and `seller_commission_v1` quotes keep their stored terms.
 2. Review this PR only. Do **not** merge HQ #105 as part of this release.
 3. Merge **this** PR to `main` on `IFCDC9/ifcdc-barbers-backend696` when Founder accepts.
 4. Render static `ifcdc-barbers-frontend` auto-deploys `main` (`render.yaml`: `npm install && VITE_MULTI_LANGUAGE_DROPDOWN_V2=1 npm run build`, publish `client/dist`).

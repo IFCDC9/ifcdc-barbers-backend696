@@ -88,3 +88,38 @@ export async function dbQuery(text, params) {
   const p = getDbPool();
   return await p.query(text, params);
 }
+
+const PRODUCTION_RENDER_SERVICE_ID = "srv-d6tmai24d50c73cdi0mg";
+
+export function beautyDatabaseTarget(env = process.env) {
+  const dedicated = String(env.BEAUTY_DATABASE_URL || "").trim();
+  const booking = String(env.DATABASE_URL || "").trim();
+  const serviceId = String(env.RENDER_SERVICE_ID || "").trim();
+  if (dedicated) {
+    if (booking && dedicated === booking) return { ok: false, error: "beauty_database_not_separated" };
+    return { ok: true, source: "dedicated" };
+  }
+  // Production Beauty data must not fall back to the Barbers DATABASE_URL.
+  if (serviceId === PRODUCTION_RENDER_SERVICE_ID) return { ok: false, error: "beauty_database_missing" };
+  return { ok: true, source: "sandbox_or_local" };
+}
+
+let beautyPool = null;
+export function getBeautyDbPool(env = process.env) {
+  const target = beautyDatabaseTarget(env);
+  if (!target.ok) throw new Error(target.error);
+  if (target.source !== "dedicated") return getDbPool();
+  if (beautyPool) return beautyPool;
+  const raw = String(env.BEAUTY_DATABASE_URL || "").trim();
+  beautyPool = new Pool({
+    connectionString: stripSslQueryFromUrl(preferSupabaseTransactionPooler(raw)),
+    ssl: { rejectUnauthorized: false },
+    max: Number(env.PG_POOL_MAX || 2),
+    connectionTimeoutMillis: Number(env.PG_CONNECT_TIMEOUT_MS || 12_000),
+  });
+  return beautyPool;
+}
+
+export async function beautyDbQuery(text, params) {
+  return await getBeautyDbPool().query(text, params);
+}
