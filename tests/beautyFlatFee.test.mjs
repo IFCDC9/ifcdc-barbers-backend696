@@ -10,6 +10,15 @@ const catalog={sellers:[{id:'a',name:'A',status:'approved'},{id:'b',name:'B',sta
 const order=(multi=false)=>({id:'order-id',paypal_order_id:'PAYPAL1',bindings:[{sellerId:'a',merchantId:'SELLER1'},{sellerId:'b',merchantId:'SELLER2'}],quote:quoteBeautyOrder(catalog,[{productId:'one',quantity:1},...(multi?[{productId:'two',quantity:1}]:[])])});
 const historicalFlat=()=>({id:'order-id',paypal_order_id:'PAYPAL1',bindings:[{sellerId:'a',merchantId:'SELLER1'}],quote:{pricingPolicy:HISTORICAL_FLAT_POLICY,refundPolicy:'proportional_platform_fee_v1',commissionPayer:'none',subtotalCents:1000,commissionCents:0,sellerNetCents:1000,platformRevenueCents:250,platformFeeCents:250,totalBeforeTaxShippingCents:1250,sellerAllocations:[{sellerId:'a',grossCents:1000,commissionCents:0,netBeforeProcessingCents:1000}]}});
 const captures=o=>sandboxPurchaseUnits(o,'PARTNER1').map((u,i)=>({capture_id:'CAPTURE'+i,seller_id:u.reference_id,details:{sellerId:u.reference_id,merchantId:u.payee.merchant_id,grossCents:cents(u.amount),platformFeeCents:u.payment_instruction.platform_fees?cents(u.payment_instruction.platform_fees[0].amount):0}}));
+test('live product refund returns product tax and keeps buyer-fee tax with the retained fee',()=>{
+ const o=order();
+ o.quote={...o.quote,taxCents:83,taxOnProductsCents:66,taxOnBuyerFeeCents:17,taxRate:'6.625'};
+ assert.equal(beautyRefundTerms(o.quote).refundAmountCents,1066);
+ const units=sandboxPurchaseUnits(o,'PARTNER1');
+ assert.equal(cents(units[0].amount),1250+83);
+ const liveCaptures=units.map((u,i)=>({capture_id:'CAPTURE'+i,seller_id:u.reference_id,details:{sellerId:u.reference_id,merchantId:u.payee.merchant_id,grossCents:cents(u.amount),platformFeeCents:u.payment_instruction.platform_fees?cents(u.payment_instruction.platform_fees[0].amount):0}}));
+ assert.equal(sandboxRefundTargets(o,liveCaptures,'PARTNER1')[0].amountCents,1066);
+});
 test('one buyer fee, 5% seller commission, and product refund totals',()=>{
  assert.deepEqual(beautyRefundTerms(order().quote),{refundPolicy:'proportional_platform_fee_v1',refundAmountCents:1000,originalPlatformFeeCents:300,buyerPlatformFeeCents:250,sellerCommissionCents:50,retainedPlatformFeeCents:null,returnedPlatformFeeCents:null,platformFeeTreatment:'paypal_proportional'});
  const q=beautyBagTotals(1000,1);assert.equal(q.totalBeforeTaxShippingCents,1250);assert.equal(q.sellerNetCents,950);assert.equal(q.commissionCents,50);assert.equal(q.buyerPlatformFeeCents,250);assert.equal(q.platformRevenueCents,300);assert.equal(q.refundPolicy,'proportional_platform_fee_v1');

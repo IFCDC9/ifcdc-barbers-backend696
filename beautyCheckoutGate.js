@@ -1,4 +1,5 @@
 import {D8UI_RENDER_SERVICE_ID} from './beautySandboxClientServe.js';
+import {beautyLiveTaxMilliPercent,beautyTaxCentsFromMilli,formatBeautyTaxRate} from './client/src/lib/beautyTax.js';
 
 const bookingId=env=>String(env.PAYPAL_CLIENT_ID||'').trim();
 const bookingSecret=env=>String(env.PAYPAL_CLIENT_SECRET||env.PAYPAL_SECRET||'').trim();
@@ -12,15 +13,21 @@ export function beautyCredentialsSeparated(env=process.env){
  return true;
 }
 
-export function beautyTaxQuote(subtotalCents,env=process.env,mode='sandbox'){
+export function beautyTaxQuote(subtotalCents,env=process.env,mode='sandbox',options={}){
  if(!Number.isSafeInteger(subtotalCents)||subtotalCents<0)throw Error('Invalid basket');
- if(mode!=='live')return {taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only'};
- const taxMode=String(env.BEAUTY_TAX_MODE||'').trim();
- const bps=Number(env.BEAUTY_TAX_BPS);
- if(taxMode!=='configured_bps'||!Number.isSafeInteger(bps)||bps<0||bps>2000)throw Error('tax_treatment_unconfigured');
- const taxCents=Number((BigInt(subtotalCents)*BigInt(bps)*2n+10000n)/20000n);
+ if(mode!=='live')return {taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only',taxOnProductsCents:0,taxOnBuyerFeeCents:0};
+ const milliPercent=beautyLiveTaxMilliPercent(env);
+ if(!Number.isSafeInteger(milliPercent))throw Error('tax_treatment_unconfigured');
+ const buyerFeeCents=Number.isSafeInteger(options.buyerFeeCents)&&options.buyerFeeCents>0?options.buyerFeeCents:0;
+ // NJ sales price includes charges necessary to complete the sale. The $2.50 buyer
+ // fee is taxed with the products. Seller commission is not an extra buyer line.
+ const taxOnProductsCents=beautyTaxCentsFromMilli(subtotalCents,milliPercent);
+ const taxOnBuyerFeeCents=buyerFeeCents?beautyTaxCentsFromMilli(buyerFeeCents,milliPercent):0;
+ const taxCents=taxOnProductsCents+taxOnBuyerFeeCents;
  if(!Number.isSafeInteger(taxCents)||taxCents<0)throw Error('tax_treatment_unconfigured');
- return {taxCents,shippingCents:0,taxTreatment:'configured_bps',taxBps:bps};
+ const taxMode=String(env.BEAUTY_TAX_MODE||'').trim();
+ return {taxCents,shippingCents:0,taxTreatment:taxMode,taxRate:formatBeautyTaxRate(milliPercent),taxMilliPercent:milliPercent,
+  taxBps:milliPercent%10===0?milliPercent/10:null,taxOnProductsCents,taxOnBuyerFeeCents,taxableBaseCents:subtotalCents+buyerFeeCents};
 }
 
 export function beautyCheckoutReadiness(provider,env=process.env){

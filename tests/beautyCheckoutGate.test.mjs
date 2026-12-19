@@ -36,11 +36,28 @@ test('live checkout stays closed until credentials, database, tax, webhook and s
  assert.throws(()=>assertBeautyCheckout(liveProvider,{...liveEnv,BEAUTY_TAX_MODE:''}),/live_checkout_not_ready/);
 });
 test('sandbox tax stays simulated zero and live tax uses integer half-up cents',()=>{
- assert.deepEqual(beautyTaxQuote(1000,{},'sandbox'),{taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only'});
+ assert.deepEqual(beautyTaxQuote(1000,{},'sandbox'),{taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only',taxOnProductsCents:0,taxOnBuyerFeeCents:0});
  assert.equal(beautyTaxQuote(1000,liveEnv,'live').taxCents,60);
  assert.equal(beautyTaxQuote(999,{...liveEnv,BEAUTY_TAX_BPS:'1'},'live').taxCents,0);
  assert.equal(beautyTaxQuote(5000,{...liveEnv,BEAUTY_TAX_BPS:'1'},'live').taxCents,1);
  assert.throws(()=>beautyTaxQuote(1000,{BEAUTY_TAX_MODE:'configured_bps'},'live'),/tax_treatment_unconfigured/);
+});
+test('live tax keeps the exact 6.625 percent rate and integer-cent half-up totals',()=>{
+ const rateEnv={...liveEnv,BEAUTY_TAX_MODE:'configured_rate',BEAUTY_TAX_RATE:'6.625',BEAUTY_TAX_BPS:''};
+ const products=beautyTaxQuote(1000,rateEnv,'live');
+ assert.equal(products.taxRate,'6.625');
+ assert.equal(products.taxMilliPercent,6625);
+ assert.equal(products.taxBps,null);
+ assert.equal(products.taxOnProductsCents,66);
+ assert.equal(products.taxCents,66);
+ const withFee=beautyTaxQuote(1000,rateEnv,'live',{buyerFeeCents:250});
+ assert.equal(withFee.taxOnProductsCents,66);
+ assert.equal(withFee.taxOnBuyerFeeCents,17);
+ assert.equal(withFee.taxCents,83);
+ assert.equal(withFee.taxableBaseCents,1250);
+ assert.equal(beautyTaxQuote(100,rateEnv,'live').taxCents,7);
+ assert.throws(()=>beautyTaxQuote(1000,{...rateEnv,BEAUTY_TAX_RATE:'6.6251'},'live'),/tax_treatment_unconfigured/);
+ assert.equal(beautyCheckoutReadiness(liveProvider,rateEnv).liveCheckoutEnabled,true);
 });
 test('PayPal hosts stay separated between sandbox and live',()=>{
  assert.deepEqual(beautyPayPalHosts('sandbox').approval,['www.sandbox.paypal.com','sandbox.paypal.com']);

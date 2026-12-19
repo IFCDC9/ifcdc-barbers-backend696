@@ -39,9 +39,9 @@ export function createBeautyCustomerSandboxRouter({query,resolveToken,getPool=ge
  });
  router.get('/config',(req,res)=>{
   const ready=beautyCheckoutReadiness(provider,env);
-  let tax={taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only'};
-  if(ready.live){try{tax=beautyTaxQuote(0,env,'live');}catch{tax={taxCents:0,shippingCents:0,taxTreatment:'unconfigured'};}}
-  res.json({sandbox:ready.mode!=='live',liveCheckoutEnabled:ready.liveCheckoutEnabled===true,eligible:customerCheckoutEligible(req.beautyBuyerId,provider,env),pickupOnly:true,maxTotalCents:10000,taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0});
+  let tax={taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only',taxRate:'0',taxMilliPercent:0};
+  if(ready.live){try{tax=beautyTaxQuote(0,env,'live');}catch{tax={taxCents:0,shippingCents:0,taxTreatment:'unconfigured',taxRate:null,taxMilliPercent:0};}}
+  res.json({sandbox:ready.mode!=='live',liveCheckoutEnabled:ready.liveCheckoutEnabled===true,eligible:customerCheckoutEligible(req.beautyBuyerId,provider,env),pickupOnly:true,maxTotalCents:10000,taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,taxRate:tax.taxRate||null,taxMilliPercent:Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0});
  });
  router.use((_req,res,next)=>{try{assertBeautyCheckout(provider,env);next();}catch(e){res.status(503).json({error:e.message==='live_checkout_not_ready'?'live_checkout_not_ready':'sandbox_checkout_disabled'});}});
  router.use(express.json({limit:'32kb'}));

@@ -18,7 +18,7 @@ export function sandboxWebhookSummary(event){
 }
 export async function verifySandboxWebhook(provider,env,headers,event){
  if(!['sandbox','live'].includes(provider.config.environment)||!provider.config.configured||!env.BEAUTY_PAYPAL_WEBHOOK_ID)throw Error('sandbox_webhooks_not_configured');
- if(provider.config.environment==='live'&&env.BEAUTY_LIVE_CHECKOUT_ENABLED!=='1')throw Error('sandbox_webhooks_not_configured');
+ // Live signature verification stays independent of customer checkout activation.
  if(!id(event?.id)||typeof event.event_type!=='string'||event.event_type.length>128||Buffer.byteLength(JSON.stringify(event))>262144)throw Error('invalid_webhook');
  const keys=['paypal-auth-algo','paypal-cert-url','paypal-transmission-id','paypal-transmission-sig','paypal-transmission-time'];
  for(const key of keys)if(typeof headers[key]!=='string'||!headers[key]||headers[key].length>8192)throw Error('invalid_webhook');

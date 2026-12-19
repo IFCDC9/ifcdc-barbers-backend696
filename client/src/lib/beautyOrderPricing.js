@@ -24,7 +24,7 @@ export function customerRefundLabel(status){
  return {none:'No refund',requested:'Refund requested',pending:'Refund pending',review_required:'Refund under review',completed:'Refund completed',external_review:'Refund under review'}[status]||'Refund status unavailable';
 }
 export function beautyRefundTerms(quote){
- const taxCents=Number.isSafeInteger(quote?.taxCents)&&quote.taxCents>0?quote.taxCents:0;
+ const taxCents=Number.isSafeInteger(quote?.taxOnProductsCents)?quote.taxOnProductsCents:(Number.isSafeInteger(quote?.taxCents)&&quote.taxCents>0?quote.taxCents:0);
  if(quote?.pricingPolicy===HISTORICAL_FLAT_POLICY){
   if(!FLAT_REFUND_POLICIES.has(quote.refundPolicy)||quote.platformFeeCents!==250||quote.commissionCents!==0||quote.commissionPayer!=='none'||!Number.isSafeInteger(quote.subtotalCents)||quote.subtotalCents<=0||quote.totalBeforeTaxShippingCents!==quote.subtotalCents+250)throw Error('refund_policy_invalid');
   return {refundPolicy:quote.refundPolicy,refundAmountCents:quote.subtotalCents+taxCents,originalPlatformFeeCents:250,buyerPlatformFeeCents:250,sellerCommissionCents:0,retainedPlatformFeeCents:null,returnedPlatformFeeCents:null,platformFeeTreatment:'paypal_proportional'};

@@ -97,8 +97,11 @@ export function createSandboxCheckout({pool,provider,env=process.env,customerRet
         for(const a of quote.sellerAllocations)bindings.push({sellerId:a.sellerId,merchantId:await eligible(c,a.sellerId)});
         if (bindings.length === 1) bindings[0].sellerScopedOrder = true;
         const ready=assertEnabled();
-        const tax=beautyTaxQuote(quote.subtotalCents,env,ready.mode);
+        const tax=beautyTaxQuote(quote.subtotalCents,env,ready.mode,{buyerFeeCents:ready.mode==='live'?quote.platformFeeCents:0});
         quote.sandbox=ready.mode!=='live';quote.fulfillment='pickup';quote.taxCents=tax.taxCents;quote.shippingCents=tax.shippingCents;quote.taxTreatment=tax.taxTreatment;
+        quote.taxRate=tax.taxRate||null;quote.taxMilliPercent=Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0;
+        quote.taxOnProductsCents=Number.isSafeInteger(tax.taxOnProductsCents)?tax.taxOnProductsCents:0;
+        quote.taxOnBuyerFeeCents=Number.isSafeInteger(tax.taxOnBuyerFeeCents)?tax.taxOnBuyerFeeCents:0;
         for(const line of quote.lines){const p=source.get(line.productId);line.pickupLocation=p.pickupLocation;p.stock-=line.quantity;}
         const r=await c.query(`INSERT INTO beauty_sandbox_orders(id,buyer_id,request_key,basket_hash,partner_client_id,partner_id,quote,bindings)
           VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7::jsonb,$8::jsonb) RETURNING *`,[randomUUID(),buyer,key,hash,...scope,JSON.stringify(quote),JSON.stringify(bindings)]);

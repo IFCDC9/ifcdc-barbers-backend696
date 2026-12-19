@@ -30,7 +30,7 @@ Live checkout can open only when all of these are true:
 2. Dedicated live Beauty marketplace credentials are configured
 3. Beauty credentials are different from booking PayPal credentials
 4. `BEAUTY_DATABASE_URL` is set and is not the Barbers `DATABASE_URL`
-5. `BEAUTY_TAX_MODE=configured_bps` and `BEAUTY_TAX_BPS` is an integer from 0 to 2000
+5. Live tax is configured as `BEAUTY_TAX_MODE=configured_rate` with exact `BEAUTY_TAX_RATE`, or as integer `configured_bps`
 6. `BEAUTY_PAYPAL_WEBHOOK_ID` is the live Beauty webhook ID
 7. The process is not the d8ui sandbox service
 
@@ -38,7 +38,7 @@ Until those gates pass, customer checkout continues to report that real payments
 
 ## Tax
 
-Sandbox orders keep simulated zero tax. Live orders add tax on the product subtotal only, using integer half-up cents. Shipping stays pickup-only and zero. A product refund returns the product price plus the tax collected on those products. The buyer fee and seller commission are not refunded as customer lines; PayPal reverses the proportional share of the captured IFCDC platform amount.
+Sandbox orders keep simulated zero tax. Live orders use the exact configured rate, including 6.625%, and round only the resulting tax to integer half-up cents. Tax applies to the product subtotal and the $2.50 buyer fee. Seller commission is not an extra buyer tax line. Shipping stays pickup-only and zero. A product refund returns the product price plus the tax collected on those products. The buyer fee, tax on that fee, and seller commission are not refunded as customer lines; PayPal reverses the proportional share of the captured IFCDC platform amount.
 
 ## Migrations
 
@@ -74,7 +74,7 @@ Sandbox certification proved capture with a $3.00 partner fee and proportional r
 
 ## Webhook verification
 
-The d8ui Beauty webhook endpoint rejects unsigned deliveries with `webhook_not_verified`. The Founder sandbox webhook log for the current partner scope currently lists 0 stored events. Live webhook verification still requires a live Beauty webhook ID in `BEAUTY_PAYPAL_WEBHOOK_ID`, a production or approved live host URL, and a signed PayPal delivery. Do not reuse the booking webhook ID.
+The d8ui Beauty webhook endpoint rejects unsigned deliveries with `webhook_not_verified`. Live webhook signature verification no longer depends on `BEAUTY_LIVE_CHECKOUT_ENABLED`. Live verification still requires live Beauty credentials, a live Beauty webhook ID in `BEAUTY_PAYPAL_WEBHOOK_ID`, a production host URL, and a signed PayPal delivery. Do not reuse the booking webhook ID. Customer checkout stays closed while webhook readiness is established.
 
 ## Production infrastructure preparation
 

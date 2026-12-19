@@ -35,9 +35,9 @@ export function createBeautyRouter({ query = dbQuery, beautyQuery, resolveToken 
     try {
       const provider=sellerPaymentProvider || createBeautyPayPalProvider({config:beautyPaymentConfig()});
       const ready=beautyCheckoutReadiness(provider);
-      let tax={taxTreatment:'simulated_zero_tax_sandbox_only',taxBps:0};
-      if(ready.live){try{tax=beautyTaxQuote(0,process.env,'live');}catch{tax={taxTreatment:'unconfigured',taxBps:0};}}
-      res.json({liveCheckoutEnabled:ready.liveCheckoutEnabled===true,sandbox:ready.mode!=='live',taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,pickupOnly:true});
+      let tax={taxTreatment:'simulated_zero_tax_sandbox_only',taxBps:0,taxRate:'0',taxMilliPercent:0};
+      if(ready.live){try{tax=beautyTaxQuote(0,process.env,'live');}catch{tax={taxTreatment:'unconfigured',taxBps:0,taxRate:null,taxMilliPercent:0};}}
+      res.json({liveCheckoutEnabled:ready.liveCheckoutEnabled===true,sandbox:ready.mode!=='live',taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,taxRate:tax.taxRate||null,taxMilliPercent:Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0,pickupOnly:true});
     } catch { res.status(503).json({ error:'checkout_config_unavailable' }); }
   });
   router.post('/api/beauty/quote', express.json({ limit:'32kb' }), async (req, res) => {

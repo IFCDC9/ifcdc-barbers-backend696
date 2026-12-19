@@ -64,17 +64,9 @@ Do not publish sandbox test products as live inventory.
 
 ## Tax configuration
 
-Live tax uses `BEAUTY_TAX_MODE=configured_bps` and integer `BEAUTY_TAX_BPS` from 0 to 2000. Tax applies to the product subtotal only. Pickup shipping stays zero. Sandbox remains simulated zero tax.
+Live tax supports the exact rate `BEAUTY_TAX_MODE=configured_rate` and `BEAUTY_TAX_RATE=6.625`. The rate is not rounded to a nearby basis-point value. Integer-cent half-up math still applies to the tax amount. Details are in `docs/beauty-production-tax.md`.
 
-Applicable rate is not yet Founder-approved. IFCDC operates in New Jersey. The NJ Division of Taxation statewide sales-tax rate is 6.625% on most tangible personal property. Clippers, blades, and grooming products are generally taxable. Most clothing is exempt; Beauty tools and grooming items are not clothing.
-
-The current live gate accepts integer basis points only. 6.625% is 662.5 basis points and cannot be stored as an integer `BEAUTY_TAX_BPS`. Founder must approve:
-
-1. Pickup jurisdiction and pickup location
-2. Whether every listed Beauty product is taxable
-3. The integer basis-point value to configure, or a later code change that can represent 6.625%
-
-Until that approval, leave `BEAUTY_TAX_MODE` and `BEAUTY_TAX_BPS` unset. Live checkout stays closed.
+Until Founder approval, leave live tax variables unset on Render. Live checkout stays closed.
 
 ## Live PayPal marketplace capabilities
 
@@ -106,7 +98,7 @@ Subscribe the existing Beauty app to:
 - `PAYMENT.CAPTURE.DENIED`
 - `MERCHANT.PARTNER-CONSENT.REVOKED`
 
-Unsigned POST currently returns 400 `webhook_not_verified` on both hosts. On this candidate, live webhook handling stays closed until `BEAUTY_LIVE_CHECKOUT_ENABLED=1`. Signed live delivery therefore remains a later activation step after Founder release approval. Do not enable live checkout in this preparation turn.
+Unsigned POST currently returns 400 `webhook_not_verified` on both hosts. Live signature verification no longer requires `BEAUTY_LIVE_CHECKOUT_ENABLED=1`. Customer checkout stays closed while webhook readiness is established. Do not enable live checkout in this preparation turn.
 
 ## Final activation checklist
 
@@ -123,7 +115,7 @@ Complete only after Founder approval of each gated item. Keep automatic deployme
 - [ ] Live seller authorization verified for each production seller
 - [ ] Live partner fee and refund capabilities confirmed on the existing Beauty app
 - [ ] Live Beauty webhook registered; `BEAUTY_PAYPAL_WEBHOOK_ID` set
-- [ ] Founder-approved tax mode and integer basis points configured
+- [ ] Founder-approved exact tax rate configured, including 6.625% if that is the approved rate
 - [ ] Candidate deployed to production only after Founder deploy approval
 - [ ] Signed live webhook delivery verified
 - [ ] `BEAUTY_LIVE_CHECKOUT_ENABLED=1` only after final Founder release approval

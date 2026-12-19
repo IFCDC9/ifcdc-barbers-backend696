@@ -91,7 +91,9 @@ export function sandboxRefundTargets(order,captures,partnerId){
   const fee=unit?.payment_instruction.platform_fees?.[0]?.amount;
   if(!unit||seen.has(cap.seller_id)||d.sellerId!==cap.seller_id||d.merchantId!==unit.payee.merchant_id||d.grossCents!==cents(unit.amount)||d.platformFeeCents!==(fee?cents(fee):0))throw Error('verified_payment_required');
   seen.add(cap.seller_id);
-  const tax=unit.amount.breakdown.tax_total?cents(unit.amount.breakdown.tax_total):0;
+  const capturedTax=unit.amount.breakdown.tax_total?cents(unit.amount.breakdown.tax_total):0;
+  const productTax=Number.isSafeInteger(order.quote?.taxOnProductsCents)?order.quote.taxOnProductsCents:capturedTax;
+  const tax=capturedTax?productTax:0;
   return {captureId:cap.capture_id,merchantId:d.merchantId,amountCents:productRefund?cents(unit.amount.breakdown.item_total)+tax:d.grossCents,platformFeeCents:productRefund?0:d.platformFeeCents};
  });
  if(targets.reduce((n,t)=>n+t.amountCents,0)!==terms.refundAmountCents)throw Error('verified_payment_required');

@@ -1,6 +1,7 @@
 import BeautyCustomerCheckout from '../components/BeautyCustomerCheckout.jsx';
 import BeautyOrderReview from './BeautyOrderReview.jsx';
 import { beautyBagTotals } from '../lib/beautyOrderPricing.js';
+import { beautyTaxCentsFromMilli } from '../lib/beautyTax.js';
 import { getStoredUser } from '../lib/authHeaders.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -25,7 +26,7 @@ export default function BeautySupply() {
   const [independentOnly, setIndependentOnly] = useState(false);
   const [bag, setBag] = useState({});
   const [announcement, setAnnouncement] = useState('');
-  const [checkout, setCheckout] = useState({ liveCheckoutEnabled:false, taxBps:0 });
+  const [checkout, setCheckout] = useState({ liveCheckoutEnabled:false, taxMilliPercent:0 });
 
   useEffect(() => {
     let active = true;
@@ -37,7 +38,7 @@ export default function BeautySupply() {
       setBag({});
       setStatus('ready');
     }).catch(() => { if (active) setStatus('unavailable'); });
-    apiGet('/api/beauty/checkout-config').then(payload => { if (active) setCheckout({ liveCheckoutEnabled:payload?.liveCheckoutEnabled===true, taxBps:Number.isSafeInteger(payload?.taxBps)?payload.taxBps:0 }); }).catch(() => {});
+    apiGet('/api/beauty/checkout-config').then(payload => { if (active) setCheckout({ liveCheckoutEnabled:payload?.liveCheckoutEnabled===true, taxMilliPercent:Number.isSafeInteger(payload?.taxMilliPercent)?payload.taxMilliPercent:0 }); }).catch(() => {});
     return () => { active = false; };
   }, [attempt]);
 
@@ -46,7 +47,7 @@ export default function BeautySupply() {
   const bagCount = bagProducts.reduce((sum, p) => sum + bag[p.id], 0);
   const subtotal = bagProducts.reduce((sum, p) => sum + bag[p.id] * p.priceCents, 0);
   const totals = beautyBagTotals(subtotal, bagCount);
-  const taxCents = checkout.liveCheckoutEnabled ? Number((BigInt(subtotal) * BigInt(checkout.taxBps) * 2n + 10000n) / 20000n) : 0;
+  const taxCents = checkout.liveCheckoutEnabled ? beautyTaxCentsFromMilli(subtotal, checkout.taxMilliPercent) + (totals.platformFeeCents ? beautyTaxCentsFromMilli(totals.platformFeeCents, checkout.taxMilliPercent) : 0) : 0;
   const payableCents = totals.totalBeforeTaxShippingCents + taxCents;
   const updateBag = (product, delta) => {
     setBag(current => changeBeautyBag(current, product, delta));
@@ -81,7 +82,7 @@ export default function BeautySupply() {
     </div>
     <aside className="ifcdc-beauty__bag" aria-labelledby="beauty-bag-title"><h2 id="beauty-bag-title">{text('bag', 'Your bag')} <span>({bagCount})</span></h2><p className="ifcdc-beauty__sr" aria-live="polite">{announcement}</p>
       {bagProducts.length ? <ul>{bagProducts.map(p=><li key={p.id}><strong>{p.name}</strong><p>{bag[p.id]} × {money(p.priceCents)}</p><button type="button" aria-label={`${text('reduce', 'Reduce quantity')}: ${p.name}`} onClick={()=>updateBag(p,-1)}>{text('removeOne', 'Remove one')}</button></li>)}</ul> : <p>{text('emptyBag', 'Your essentials will appear here.')}</p>}
-      <p className="ifcdc-beauty__subtotal">{text('subtotal', 'Product subtotal')} <strong>{money(subtotal)}</strong></p><p className="ifcdc-beauty__subtotal">Platform fee <strong>{money(totals.platformFeeCents)}</strong></p>{checkout.liveCheckoutEnabled&&<p className="ifcdc-beauty__subtotal">Tax <strong>{money(taxCents)}</strong></p>}<p className="ifcdc-beauty__subtotal">{checkout.liveCheckoutEnabled?'Total':'Total before tax & shipping'} <strong>{money(checkout.liveCheckoutEnabled?payableCents:totals.totalBeforeTaxShippingCents)}</strong></p><small>One $2.50 buyer platform fee per completed order, including orders with multiple sellers. Sellers pay a 5% commission on the product subtotal. Both amounts are allocated to IFCDC. A product refund returns the product price{checkout.liveCheckoutEnabled?' and collected tax':''}. PayPal reverses a proportional share of the captured IFCDC platform amount, and IFCDC retains the remainder. </small><small>{checkout.liveCheckoutEnabled?'Pay with PayPal. Pickup only. Tax is calculated on the product subtotal.':'Sandbox tax and shipping are simulated as zero. Live tax is added only after production checkout is enabled. Your bag is kept for this visit.'}</small>
+      <p className="ifcdc-beauty__subtotal">{text('subtotal', 'Product subtotal')} <strong>{money(subtotal)}</strong></p><p className="ifcdc-beauty__subtotal">Platform fee <strong>{money(totals.platformFeeCents)}</strong></p>{checkout.liveCheckoutEnabled&&<p className="ifcdc-beauty__subtotal">Tax <strong>{money(taxCents)}</strong></p>}<p className="ifcdc-beauty__subtotal">{checkout.liveCheckoutEnabled?'Total':'Total before tax & shipping'} <strong>{money(checkout.liveCheckoutEnabled?payableCents:totals.totalBeforeTaxShippingCents)}</strong></p><small>One $2.50 buyer platform fee per completed order, including orders with multiple sellers. Sellers pay a 5% commission on the product subtotal. Both amounts are allocated to IFCDC. A product refund returns the product price{checkout.liveCheckoutEnabled?' and collected tax':''}. PayPal reverses a proportional share of the captured IFCDC platform amount, and IFCDC retains the remainder. </small><small>{checkout.liveCheckoutEnabled?'Pay with PayPal. Pickup only. Tax uses the exact configured rate on the product subtotal and the $2.50 buyer fee.':'Sandbox tax and shipping are simulated as zero. Live tax is added only after production checkout is enabled. Your bag is kept for this visit.'}</small>
       <BeautyOrderReview items={bagProducts.map(p=>({productId:p.id,quantity:bag[p.id]}))} />
       <BeautyCustomerCheckout items={bagProducts.map(p=>({productId:p.id,quantity:bag[p.id]}))} />
     </aside></div>
