@@ -51,7 +51,7 @@ Apply these only to the dedicated Beauty production database, after Founder appr
 
 Do not apply `beauty-sandbox-operations.sql`, `beauty-order-drafts.sql`, `beauty-seller-payment-accounts.sql`, or certified sandbox order rows to production. Those sandbox files still reference Barbers `app_users` because d8ui keeps auth and Beauty data on one isolated database. Production Beauty tables store Barbers user UUIDs without a cross-database foreign key. Production Barbers booking schema stays on `src/db/migrate.js`.
 
-The current production Barbers catalog still lists sandbox test products and `checkoutEnabled: false`. After `BEAUTY_DATABASE_URL` is set, production Beauty catalog reads the dedicated database. Replace that catalog with real inventory before any live enablement.
+The current production Barbers catalog still lists sandbox test products and `checkoutEnabled: false`. After `BEAUTY_DATABASE_URL` is set, production Beauty catalog reads the dedicated database. Replace that catalog with real inventory before any live enablement. The prepared empty catalog load file is `docs/beauty-production-catalog-draft.json`. Real products have not been supplied.
 
 ## Certified 5% sandbox order
 
@@ -75,6 +75,10 @@ Sandbox certification proved capture with a $3.00 partner fee and proportional r
 ## Webhook verification
 
 The d8ui Beauty webhook endpoint rejects unsigned deliveries with `webhook_not_verified`. The Founder sandbox webhook log for the current partner scope currently lists 0 stored events. Live webhook verification still requires a live Beauty webhook ID in `BEAUTY_PAYPAL_WEBHOOK_ID`, a production or approved live host URL, and a signed PayPal delivery. Do not reuse the booking webhook ID.
+
+## Production infrastructure preparation
+
+The 18 Dec 2026 infrastructure packet is `docs/beauty-production-infrastructure.md`. Dedicated database configuration, migration order, hosting-cost estimate, empty catalog draft, tax limits, live webhook plan, and the activation checklist are prepared there. Live checkout remains closed. Production SQL is not applied. No new PayPal credentials are requested.
 
 ## Production configuration checklist
 
