@@ -19,7 +19,7 @@ jobs:
       - run: npm ci
       - run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3
       - name: Portable Beauty tests, including catalog routes
-        run: node --test tests/beautyCheckoutGate.test.mjs tests/beautyFlatFee.test.mjs tests/beautyOrder.test.mjs tests/beautyOrderDrafts.test.mjs tests/beautyCustomerSandbox.test.mjs tests/beautyRoutes.test.mjs tests/beautySandboxCheckout.test.mjs tests/beautySandboxOperations.test.mjs tests/beautyRefundDiagnostics.test.mjs tests/beautySellerPayments.test.mjs tests/beautyPayPalReturn.test.mjs tests/beautySandboxClientServe.test.mjs tests/freeAccessPolicy.test.mjs
+        run: node --test tests/beautyCheckoutGate.test.mjs tests/beautyFlatFee.test.mjs tests/beautyOrder.test.mjs tests/beautyOrderDrafts.test.mjs tests/beautyCustomerSandbox.test.mjs tests/beautyRoutes.test.mjs tests/beautySandboxCheckout.test.mjs tests/beautySandboxOperations.test.mjs tests/beautyRefundDiagnostics.test.mjs tests/beautySellerPayments.test.mjs tests/beautyPayPalReturn.test.mjs tests/beautySandboxClientServe.test.mjs tests/beautyLivePaypalReadonlyCheck.test.mjs tests/beautyProductionCatalogCheck.test.mjs tests/beautySellerDesk.test.mjs tests/beautySellerPrelaunch.test.mjs tests/beautyAdmin.test.mjs tests/beautyCatalog.test.mjs tests/beautyBackend.test.mjs tests/freeAccessPolicy.test.mjs
       - name: Embedded PostgreSQL Beauty tests
         run: node --test --test-concurrency=1 tests/beautyFlatFeeDb.test.mjs tests/beautySandboxCheckoutDb.test.mjs tests/beautySandboxOperationsDb.test.mjs
         env:

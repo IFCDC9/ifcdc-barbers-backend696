@@ -2,6 +2,8 @@
 
 Live checkout stays closed. Signature verification is independent of customer checkout activation.
 
+Register the production URL on the dedicated live application **IFCDC Beauty Marketplace Live**.
+
 ## Endpoint
 
 After an approved production deploy of this candidate, register:
@@ -12,11 +14,17 @@ Use the live Beauty webhook ID in `BEAUTY_PAYPAL_WEBHOOK_ID`. Do not reuse booki
 
 ## Events
 
+Required events processed by the Beauty handler:
+
 - `PAYMENT.CAPTURE.COMPLETED`
 - `PAYMENT.CAPTURE.REFUNDED`
 - `PAYMENT.CAPTURE.REVERSED`
 - `PAYMENT.CAPTURE.DENIED`
 - `MERCHANT.PARTNER-CONSENT.REVOKED`
+
+Recommended additional onboarding event:
+
+- `MERCHANT.ONBOARDING.COMPLETED`
 
 ## Separation from checkout
 
@@ -26,7 +34,7 @@ Unsigned POST currently returns HTTP 400 `webhook_not_verified`.
 
 ## Verification sequence after Founder approval
 
-1. Confirm the existing live Beauty app, without requesting new credentials.
+1. Confirm the dedicated live application IFCDC Beauty Marketplace Live, without printing credentials.
 2. Register the production webhook URL on that app.
 3. Store only the assigned live webhook ID in `BEAUTY_PAYPAL_WEBHOOK_ID`.
 4. Keep `BEAUTY_LIVE_CHECKOUT_ENABLED` unset.

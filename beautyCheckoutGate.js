@@ -1,4 +1,4 @@
-import {D8UI_RENDER_SERVICE_ID} from './beautySandboxClientServe.js';
+import {D8UI_RENDER_SERVICE_ID, PRODUCTION_RENDER_SERVICE_ID} from './beautySandboxClientServe.js';
 import {beautyLiveTaxMilliPercent,beautyTaxCentsFromMilli,formatBeautyTaxRate} from './client/src/lib/beautyTax.js';
 
 const bookingId=env=>String(env.PAYPAL_CLIENT_ID||'').trim();
@@ -54,6 +54,15 @@ export function assertBeautyCheckout(provider,env=process.env){
  if(ready.mode)return ready;
  if(env.BEAUTY_LIVE_CHECKOUT_ENABLED==='1')throw Error('live_checkout_not_ready');
  throw Error('sandbox_checkout_disabled');
+}
+
+// Production and other non-sandbox services hide leftover sandbox test listings.
+// d8ui keeps them. A local sandbox trial may show them only when checkout is explicitly enabled.
+export function beautyHideSandboxListings(env=process.env){
+ const serviceId=String(env.RENDER_SERVICE_ID||'').trim();
+ if(serviceId===D8UI_RENDER_SERVICE_ID)return false;
+ if(serviceId===PRODUCTION_RENDER_SERVICE_ID||serviceId)return true;
+ return String(env.BEAUTY_SANDBOX_CHECKOUT_ENABLED||'').trim()!=='1';
 }
 
 export function beautyPayPalHosts(environment){

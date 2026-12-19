@@ -6,6 +6,15 @@ const catalog = () => ({ sellers:[{id:'seller1',name:'Brand owner',status:'appro
  priceCents:12000,stock:3,fulfillment:['shipping'],status:'published',revenueModel:'commission',
  commissionBps:1500,wholesaleCostCents:6000,independentBrand:true,
 }] });
+test('public catalog can hide sandbox listings without inventing products', () => {
+ const c=catalog();
+ c.products[0].fulfillment=['pickup'];c.products[0].pickupLocation='Founder desk';
+ c.sellers.push({id:'sandbox',name:'IFCDC Sandbox Test Seller',status:'approved'});
+ c.products.push({...c.products[0],id:'sandbox',name:'Sandbox Test Product',sellerId:'sandbox',pickupLocation:'Sandbox test location — no real pickup'});
+ const visible=publicBeautyCatalog(validateBeautyCatalog(c),{hideSandboxListings:true});
+ assert.deepEqual(visible.products.map(p=>p.id),['clipper']);
+ assert.equal(visible.sellerSubscriptionFeeCents,0);
+});
 test('public response strips costs, terms and unpublished inventory', () => {
  const c=catalog();c.products.push({...c.products[0],id:'draft',status:'draft'});
  const result=publicBeautyCatalog(validateBeautyCatalog(c));

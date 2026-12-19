@@ -1,3 +1,4 @@
+import { normalizeBeautyImageUrl } from './beautyCatalog.js';
 export function decimalToInteger(value, label = 'Amount') {
   const text = String(value ?? '').trim();
   if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new Error(`${label} must have at most two decimal places.`);
@@ -15,13 +16,17 @@ export function productFromBeautyForm(form, sellers, existingId) {
   const fulfillment = [form.shipping && 'shipping', form.pickup && 'pickup'].filter(Boolean);
   if (!fulfillment.length) throw new Error('Select shipping or pickup.');
   if (form.pickup && !form.pickupLocation.trim()) throw new Error('Enter the public pickup address.');
+  if (form.status === 'published' && !form.pickup) throw new Error('Published products require local pickup.');
   if (!form.name.trim() || !form.brand.trim()) throw new Error('Enter a product name and brand.');
   const commissionBps = String(form.commission).trim() === '' ? null : decimalToInteger(form.commission, 'Commission');
   if (commissionBps > 10000) throw new Error('Commission cannot exceed 100%.');
   if (form.status === 'published' && seller.status !== 'approved') throw new Error('Approve the seller before publishing.');
   if (form.status === 'published' && form.revenueModel === 'commission' && commissionBps == null) throw new Error('Enter the agreed commission before publishing.');
   let imageUrl = String(form.imageUrl || '').trim();
-  if (imageUrl) { try { const url = new URL(imageUrl); if (url.protocol !== 'https:' || url.username || url.password || imageUrl.length > 2000) throw Error(); imageUrl = url.href; } catch { throw new Error('Use a valid HTTPS product image URL.'); } }
+  if (imageUrl) {
+    try { imageUrl = normalizeBeautyImageUrl(imageUrl); }
+    catch { throw new Error('Use a valid HTTPS product image URL or uploaded Beauty photo.'); }
+  }
   return {imageUrl,id:existingId || `product_${globalThis.crypto.randomUUID()}`,name:form.name.trim(),brand:form.brand.trim(),
     sellerId:seller.id,seller:seller.name,category:form.category,priceCents,stock:Number(form.stock),fulfillment,
     pickupLocation:form.pickup ? form.pickupLocation.trim() : '',independentBrand:form.independentBrand,

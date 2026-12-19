@@ -1,6 +1,6 @@
 # Beauty production infrastructure preparation
 
-Prepared 18 Dec 2026 for Founder approval. Live checkout stays closed. Automatic deployment of this candidate stays off. Certified sandbox orders remain on d8ui and are not copied into production.
+Updated 19 Dec 2026. PayPal is reviewing the IFCDC Beauty Marketplace partner application submitted that day. Live checkout stays closed. Automatic deployment of this candidate stays off. Certified sandbox orders remain on d8ui and are not copied into production.
 
 This packet does not create a database, apply SQL, set Render variables, request PayPal credentials, enable live checkout, or deploy production.
 
@@ -10,7 +10,8 @@ This packet does not create a database, apply SQL, set Render variables, request
 - d8ui remains on `99a80a35`. Checkout-config reports sandbox, simulated zero tax, and `liveCheckoutEnabled: false`.
 - Production and d8ui Beauty webhook endpoints reject unsigned deliveries with `webhook_not_verified`.
 - Founder admin payment config requires an authenticated Founder session. No live Beauty credentials are present in the local environment.
-- GitHub token scopes remain `gist`, `read:org`, `repo`. Repository Actions workflows remain unpublished.
+- Beauty Linux regression is published. Push run `50439489825` and pull-request run `50439490576` both succeeded on `557c1e6ac`.
+- Founder confirmed the dedicated live REST app, live webhook, and Partner Merchant ID. PayPal acknowledged the partner application on 19 Dec 2026 and is reviewing it. The production BN code is not yet issued.
 
 ## Dedicated Beauty production database
 
@@ -27,19 +28,20 @@ Required configuration after Founder approval:
    2. `scripts/migrations/beauty-production-drafts.sql`
    3. `scripts/migrations/beauty-production-seller-accounts.sql`
    4. `scripts/migrations/beauty-production-checkout.sql`
+   5. `scripts/migrations/beauty-production-photos.sql`
 6. Do not apply sandbox SQL files or certified sandbox order rows to production.
 
 No additional Render web service is required. Beauty continues to run on the existing production API host after a later approved deploy.
 
 ### Hosting cost for Founder approval
 
-Public Supabase pricing on 18 Dec 2026:
+Public Supabase pricing on 19 Dec 2026:
 
 - Free: $0, 2 active projects, paused after 1 week of inactivity. Unsuitable for a production Beauty database.
 - Pro: from $25/month. First project included. Additional projects from $10/month on Micro compute.
 - Additional Micro compute is $10/month. Paid plans include $10/month compute credit covering one Micro instance.
 
-If the existing Barbers project already occupies the included Pro compute, the dedicated Beauty project adds about $10/month on Micro. If the organization is still on Free, production Beauty requires moving to Pro and then adding the dedicated project. Current organization plan and invoice were not opened in this turn.
+If the existing Barbers project already occupies the included Pro compute, the dedicated Beauty project adds $10/month on Micro, before any disk, egress, or compute-size overage. If the organization is still on Free, production Beauty requires moving to Pro at $25/month and then adding the dedicated Micro project. The existing organization plan and invoice were not opened: the Supabase dashboard and GitHub sign-in both required Founder authentication. Do not provision until the Founder confirms the current plan and approves the exact added monthly cost.
 
 Founder approval is required before creating the project or accepting the added monthly cost.
 
@@ -50,7 +52,7 @@ No real Beauty product list exists in this repository, HQ, or the public product
 - Sandbox Test Product, Hair care, stock 0
 - Customer Checkout Test, Clippers & trimmers, stock 0
 
-The prepared load file is `docs/beauty-production-catalog-draft.json`. It contains empty sellers and products so sandbox test inventory is not treated as real stock. After the dedicated database exists, load real inventory through Founder Manage Store using this contract:
+The prepared load files are `docs/beauty-production-catalog-draft.json` and `docs/beauty-production-catalog-intake.json`. Both contain empty sellers and products so sandbox test inventory is not treated as real stock. Catalog management steps are in `docs/beauty-production-catalog-management.md`. Validate intake locally with `node scripts/validate-beauty-production-catalog.mjs`. After the dedicated database exists, load real inventory through Founder Manage Store using this contract:
 
 - Seller `status`: `pending`, `approved`, or `suspended`
 - Product `status`: `draft`, `published`, or `archived`
@@ -70,7 +72,7 @@ Until Founder approval, leave live tax variables unset on Render. Live checkout 
 
 ## Live PayPal marketplace capabilities
 
-Verify the existing Beauty app. Do not request new credentials and do not reuse booking `PAYPAL_*`.
+The Founder created the dedicated live application **IFCDC Beauty Marketplace Live**. Verify that application with `docs/beauty-live-credential-verification.md`. Do not print credentials and do not reuse booking `PAYPAL_*`.
 
 Public PayPal requirements for live partner fees:
 
@@ -80,7 +82,7 @@ Public PayPal requirements for live partner fees:
 - Live API caller account has a confirmed bank account for daily fee settlement
 - Live credentials exchanged against `https://api-m.paypal.com`
 
-This turn could not complete a credentialed live check. Local live Beauty credentials are absent. Render Environment was not opened. Founder admin config on d8ui and production returned `authentication_required`. d8ui public checkout remains sandbox with live checkout closed.
+The read-only check is `scripts/verify-beauty-live-paypal-readonly.mjs`. Local live Beauty credentials remain absent, so the credentialed live call has not run. The production BN code is still pending PayPal review. Render Environment was not opened. d8ui public checkout remains sandbox with live checkout closed. Remaining production fields are listed in `docs/beauty-production-env-matrix.md`.
 
 ## Live webhook verification
 
@@ -104,12 +106,13 @@ Unsigned POST currently returns 400 `webhook_not_verified` on both hosts. Live s
 
 Complete only after Founder approval of each gated item. Keep automatic deployment off. Keep live checkout disabled until the last Founder release action.
 
-- [ ] GitHub `workflow` scope granted and Linux Ubuntu regression green
+- [x] Linux Ubuntu regression green on PR #42 head `557c1e6ac`
 - [ ] Dedicated Beauty production database created after cost approval
 - [ ] `BEAUTY_DATABASE_URL` set on production and different from `DATABASE_URL`
 - [ ] Production Beauty SQL applied only to that dedicated database
-- [ ] Real catalog loaded; sandbox test products removed from production Beauty data
-- [ ] Existing live Beauty PayPal app capabilities verified without new credentials
+- [ ] Real catalog intake supplied and validated; sandbox test products removed from production Beauty data
+- [ ] PayPal partner authorization and production BN code received
+- [ ] Existing live Beauty PayPal app capabilities verified without printing credentials
 - [ ] Live Beauty credentials remain `BEAUTY_PAYPAL_*` and differ from booking `PAYPAL_*`
 - [ ] `BEAUTY_PAYPAL_ENV=live` only after Founder approval
 - [ ] Live seller authorization verified for each production seller
@@ -119,6 +122,8 @@ Complete only after Founder approval of each gated item. Keep automatic deployme
 - [ ] Candidate deployed to production only after Founder deploy approval
 - [ ] Signed live webhook delivery verified
 - [ ] `BEAUTY_LIVE_CHECKOUT_ENABLED=1` only after final Founder release approval
+
+The production deployment checklist and rollback procedure are in `docs/beauty-production-deployment.md`.
 
 ## Hold
 

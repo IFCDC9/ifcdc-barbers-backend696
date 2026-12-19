@@ -125,7 +125,8 @@ export function createSandboxOperations({pool,provider,env=process.env}){
    });
   },
   async fulfillment(buyer,id,target){
-   assertEnabled();if(!['ready','collected'].includes(target))throw Error('invalid_fulfillment_state');
+   if(provider?.config?.configured!==true)throw Error('sandbox_checkout_disabled');
+   if(!['ready','collected'].includes(target))throw Error('invalid_fulfillment_state');
    return tx(async c=>{
     const order=await lock(c,buyer,id);
     if(order.status!=='paid'||order.refund_status!=='none'||order.payment_review)throw Error('verified_payment_required');

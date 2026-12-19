@@ -41,20 +41,21 @@ export function createBeautyCustomerSandboxRouter({query,resolveToken,getPool=ge
   const ready=beautyCheckoutReadiness(provider,env);
   let tax={taxCents:0,shippingCents:0,taxTreatment:'simulated_zero_tax_sandbox_only',taxRate:'0',taxMilliPercent:0};
   if(ready.live){try{tax=beautyTaxQuote(0,env,'live');}catch{tax={taxCents:0,shippingCents:0,taxTreatment:'unconfigured',taxRate:null,taxMilliPercent:0};}}
-  res.json({sandbox:ready.mode!=='live',liveCheckoutEnabled:ready.liveCheckoutEnabled===true,eligible:customerCheckoutEligible(req.beautyBuyerId,provider,env),pickupOnly:true,maxTotalCents:10000,taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,taxRate:tax.taxRate||null,taxMilliPercent:Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0});
+  res.json({sandbox:ready.mode!=='live',liveCheckoutEnabled:ready.liveCheckoutEnabled===true,eligible:customerCheckoutEligible(req.beautyBuyerId,provider,env),pickupOnly:true,maxTotalCents:10000,taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,taxRate:tax.taxRate||null,taxMilliPercent:Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0,sellerSubscriptionFeeCents:0});
  });
- router.use((_req,res,next)=>{try{assertBeautyCheckout(provider,env);next();}catch(e){res.status(503).json({error:e.message==='live_checkout_not_ready'?'live_checkout_not_ready':'sandbox_checkout_disabled'});}});
  router.use(express.json({limit:'32kb'}));
  function error(res,e){
   if(e.message==='sandbox_order_not_found')return res.status(404).json({error:'order_not_found'});
   const allowed=['Invalid basket','invalid_request_key','order_key_conflict','sandbox_limit_100_usd','sandbox_pickup_only','too_many_sellers','seller_not_authorized','sandbox_order_expired','paypal_approval_required','capture_must_be_reconciled','sandbox_active_order_limit'];
   res.status(allowed.includes(e.message)?409:503).json({error:allowed.includes(e.message)?e.message:'checkout_unavailable'});
  }
- router.get('/orders',async(req,res)=>{try{res.json({orders:(await service().list(req.beautyBuyerId)).map(customerSandboxOrder)});}catch(e){error(res,e);}});
+ // Order tracking stays available while checkout is closed. Payment actions still require checkout.
+ router.get('/orders',async(req,res)=>{try{res.json({orders:(await service().list(req.beautyBuyerId,{readable:true})).map(customerSandboxOrder)});}catch(e){error(res,e);}});
  router.get('/orders/:id',async(req,res)=>{
   if(!uuid(req.params.id))return res.status(404).json({error:'order_not_found'});
-  try{res.json({order:customerSandboxOrder(await service().read(req.beautyBuyerId,req.params.id))});}catch(e){error(res,e);}
+  try{res.json({order:customerSandboxOrder(await service().read(req.beautyBuyerId,req.params.id,{readable:true}))});}catch(e){error(res,e);}
  });
+ router.use((_req,res,next)=>{try{assertBeautyCheckout(provider,env);next();}catch(e){res.status(503).json({error:e.message==='live_checkout_not_ready'?'live_checkout_not_ready':'sandbox_checkout_disabled'});}});
  // Refunds, pickup changes, seller bindings and provider tokens are never customer actions.
  router.post('/orders',async(req,res)=>{
   if(!customerCheckoutEligible(req.beautyBuyerId,provider,env))return res.status(403).json({error:'customer_trial_not_enabled'});

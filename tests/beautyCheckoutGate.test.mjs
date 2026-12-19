@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {beautyCheckoutReadiness,assertBeautyCheckout,beautyTaxQuote,beautyCredentialsSeparated,beautyPayPalHosts} from '../beautyCheckoutGate.js';
+import {beautyCheckoutReadiness,assertBeautyCheckout,beautyTaxQuote,beautyCredentialsSeparated,beautyPayPalHosts,beautyHideSandboxListings} from '../beautyCheckoutGate.js';
 import {assertSandboxCheckout} from '../beautySandboxCheckout.js';
 import {beautyDatabaseTarget} from '../db.js';
 
@@ -62,6 +62,12 @@ test('live tax keeps the exact 6.625 percent rate and integer-cent half-up total
 test('PayPal hosts stay separated between sandbox and live',()=>{
  assert.deepEqual(beautyPayPalHosts('sandbox').approval,['www.sandbox.paypal.com','sandbox.paypal.com']);
  assert.deepEqual(beautyPayPalHosts('live').api,['api-m.paypal.com','api.paypal.com']);
+});
+test('sandbox listings stay visible only on d8ui or an explicit local sandbox trial',()=>{
+ assert.equal(beautyHideSandboxListings({RENDER_SERVICE_ID:'srv-d8gn9h77f7vs73evmfgg'}),false);
+ assert.equal(beautyHideSandboxListings({RENDER_SERVICE_ID:'srv-d6tmai24d50c73cdi0mg'}),true);
+ assert.equal(beautyHideSandboxListings({}),true);
+ assert.equal(beautyHideSandboxListings({BEAUTY_SANDBOX_CHECKOUT_ENABLED:'1'}),false);
 });
 test('Beauty database routing uses the dedicated URL even while live checkout is closed',()=>{
  assert.deepEqual(beautyDatabaseTarget({BEAUTY_DATABASE_URL:'postgres://beauty-production',DATABASE_URL:'postgres://barbers-production',BEAUTY_LIVE_CHECKOUT_ENABLED:'0'}),{ok:true,source:'dedicated'});

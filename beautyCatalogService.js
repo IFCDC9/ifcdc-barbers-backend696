@@ -1,4 +1,4 @@
-import { readBeautyCatalog } from './client/src/lib/beautyCatalog.js';
+import { isBeautySandboxListing, readBeautyCatalog } from './client/src/lib/beautyCatalog.js';
 
 const fail = () => { throw new Error('Invalid beauty catalog'); };
 const text = (v, max = 200) => typeof v === 'string' && v.trim() && v.length <= max;
@@ -13,6 +13,10 @@ export function validateBeautyCatalog(input) {
     if (!s || !id(s.id) || sellers.has(s.id) || !text(s.name) ||
         !['pending', 'approved', 'suspended'].includes(s.status)) fail();
     const value = { id:s.id, name:s.name.trim(), status:s.status };
+    if (s.ownerUserId != null && s.ownerUserId !== '') {
+      if (typeof s.ownerUserId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.ownerUserId)) fail();
+      value.ownerUserId = s.ownerUserId.toLowerCase();
+    }
     sellers.set(value.id, value);
     return value;
   });
@@ -33,14 +37,39 @@ export function validateBeautyCatalog(input) {
     return { ...pub, sellerId:p.sellerId, status:p.status, revenueModel:p.revenueModel,
       wholesaleCostCents:p.wholesaleCostCents ?? null, commissionBps:p.commissionBps ?? null };
   });
-  return { sellers:normalizedSellers, products };
+  const applications = Array.isArray(input.sellerApplications) ? input.sellerApplications : [];
+  if (applications.length > 500) fail();
+  const applicationIds = new Set();
+  const sellerApplications = applications.map(application => {
+    if (!application || !id(application.id) || applicationIds.has(application.id) ||
+        !text(application.businessName) || !text(application.contactEmail, 200) ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(application.contactEmail.trim()) ||
+        !['pending', 'accepted', 'declined'].includes(application.status) ||
+        (application.notes != null && (typeof application.notes !== 'string' || application.notes.length > 500))) fail();
+    applicationIds.add(application.id);
+    const value = {
+      id: application.id,
+      businessName: application.businessName.trim(),
+      contactEmail: application.contactEmail.trim().toLowerCase(),
+      notes: String(application.notes || '').trim(),
+      status: application.status,
+    };
+    if (application.ownerUserId != null && application.ownerUserId !== '') {
+      if (typeof application.ownerUserId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(application.ownerUserId)) fail();
+      value.ownerUserId = application.ownerUserId.toLowerCase();
+    }
+    return value;
+  });
+  return { sellers:normalizedSellers, products, sellerApplications };
 }
 
-export function publicBeautyCatalog(catalog) {
+export function publicBeautyCatalog(catalog, { hideSandboxListings = false } = {}) {
   const sellers = new Map(catalog.sellers.filter(s => s.status === 'approved').map(s => [s.id,s]));
   return { products:readBeautyCatalog({ products:catalog.products
     .filter(p => p.status === 'published' && sellers.has(p.sellerId))
-    .map(p => ({ ...p, seller:sellers.get(p.sellerId).name })) }), checkoutEnabled:false };
+    .map(p => ({ ...p, seller:sellers.get(p.sellerId).name }))
+    .filter(p => !hideSandboxListings || !isBeautySandboxListing(p)) }), checkoutEnabled:false,
+    sellerSubscriptionFeeCents:0 };
 }
 
 export function createBeautyCatalogStore(query) {

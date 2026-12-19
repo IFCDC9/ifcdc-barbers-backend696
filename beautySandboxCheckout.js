@@ -108,10 +108,10 @@ export function createSandboxCheckout({pool,provider,env=process.env,customerRet
         await saveCatalog(c,cat);await event(c,r.rows[0].id,'stock_reserved');return r.rows[0];
       });
     },
-    async list(buyer){assertEnabled();const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE buyer_id=$1::uuid AND partner_client_id=$2 AND partner_id=$3 ORDER BY created_at DESC LIMIT 20`,[buyer,...scope]);return r.rows;},
-    async read(buyer,id){assertEnabled();const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE id=$1::uuid AND buyer_id=$2::uuid AND partner_client_id=$3 AND partner_id=$4`,[id,buyer,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0];},
-    async listForFounder(){assertEnabled();return (await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE partner_client_id=$1 AND partner_id=$2 ORDER BY created_at DESC LIMIT 100`,scope)).rows;},
-    async ownerForFounder(id){assertEnabled();const r=await pool.query('SELECT buyer_id FROM beauty_sandbox_orders WHERE id=$1::uuid AND partner_client_id=$2 AND partner_id=$3',[id,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0].buyer_id;},
+    async list(buyer,{readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)return [];const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE buyer_id=$1::uuid AND partner_client_id=$2 AND partner_id=$3 ORDER BY created_at DESC LIMIT 20`,[buyer,...scope]);return r.rows;},
+    async read(buyer,id,{readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)throw Error('sandbox_order_not_found');const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE id=$1::uuid AND buyer_id=$2::uuid AND partner_client_id=$3 AND partner_id=$4`,[id,buyer,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0];},
+    async listForFounder({readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)return [];return (await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE partner_client_id=$1 AND partner_id=$2 ORDER BY created_at DESC LIMIT 100`,scope)).rows;},
+    async ownerForFounder(id,{readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)throw Error('sandbox_order_not_found');const r=await pool.query('SELECT buyer_id FROM beauty_sandbox_orders WHERE id=$1::uuid AND partner_client_id=$2 AND partner_id=$3',[id,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0].buyer_id;},
     async prepare(buyer,id){
       assertEnabled();return tx(async c=>{
         const row=await lock(c,buyer,id);

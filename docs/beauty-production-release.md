@@ -48,10 +48,11 @@ Apply these only to the dedicated Beauty production database, after Founder appr
 2. `scripts/migrations/beauty-production-drafts.sql`
 3. `scripts/migrations/beauty-production-seller-accounts.sql`
 4. `scripts/migrations/beauty-production-checkout.sql`
+5. `scripts/migrations/beauty-production-photos.sql`
 
 Do not apply `beauty-sandbox-operations.sql`, `beauty-order-drafts.sql`, `beauty-seller-payment-accounts.sql`, or certified sandbox order rows to production. Those sandbox files still reference Barbers `app_users` because d8ui keeps auth and Beauty data on one isolated database. Production Beauty tables store Barbers user UUIDs without a cross-database foreign key. Production Barbers booking schema stays on `src/db/migrate.js`.
 
-The current production Barbers catalog still lists sandbox test products and `checkoutEnabled: false`. After `BEAUTY_DATABASE_URL` is set, production Beauty catalog reads the dedicated database. Replace that catalog with real inventory before any live enablement. The prepared empty catalog load file is `docs/beauty-production-catalog-draft.json`. Real products have not been supplied.
+The current production Barbers catalog still lists sandbox test products and `checkoutEnabled: false`. After this candidate is deployed, the public production storefront hides those sandbox listings and shows real approved products only. After `BEAUTY_DATABASE_URL` is set, production Beauty catalog reads the dedicated database. Replace that catalog with real inventory before any live enablement. The prepared empty catalog files are `docs/beauty-production-catalog-draft.json` and `docs/beauty-production-catalog-intake.json`. Catalog management is in `docs/beauty-production-catalog-management.md`. Real products have not been supplied. Approved pricing remains a $2.50 buyer fee, 5% seller commission, and no seller subscription fee. Seller registration is `/beauty-supply/sell`. Accepted sellers prepare drafts, photographs, and inventory at `/beauty-supply/seller`. The Founder publishes products. Customer order tracking and Founder pickup updates stay available while live checkout is closed. Deployment and rollback steps are in `docs/beauty-production-deployment.md`.
 
 ## Certified 5% sandbox order
 
@@ -70,7 +71,7 @@ Do not deploy this candidate to production from this revision. Do not create ano
 
 ## PayPal live capabilities
 
-Sandbox certification proved capture with a $3.00 partner fee and proportional reversal of $2.40 on the $10 product refund. Public PayPal documentation still requires Marketplace/Platforms enablement for `platform_fees` and fee refunds. d8ui currently reports dedicated Beauty credentials configured in sandbox, with live checkout closed. Live credentials were not used, Render Environment was not opened, and no new PayPal credentials or permissions were requested. A Founder-approved live check of seller authorization, partner fee, refund, and webhook verification is still required on the existing live Beauty app.
+Sandbox certification proved capture with a $3.00 partner fee and proportional reversal of $2.40 on the $10 product refund. The Founder created the dedicated live application IFCDC Beauty Marketplace Live, registered the live webhook, and established the Partner Merchant ID. PayPal is reviewing the partner application submitted 19 Dec 2026. The production BN code is not yet issued. The read-only live capability check is documented in `docs/beauty-live-credential-verification.md`. Local live credentials are absent, so the credentialed call has not run. Live checkout remains closed. Booking `PAYPAL_*` and AURA integrations are unchanged.
 
 ## Webhook verification
 
@@ -92,7 +93,7 @@ The 18 Dec 2026 infrastructure packet is `docs/beauty-production-infrastructure.
 - [ ] Live partner fee, refund, and webhook capabilities confirmed on the existing Beauty app
 - [ ] `BEAUTY_PAYPAL_WEBHOOK_ID` set to the live Beauty webhook
 - [ ] `BEAUTY_TAX_MODE=configured_bps` and `BEAUTY_TAX_BPS` configured from the Founder-approved rate
-- [ ] Linux GitHub Actions regression green
+- [x] Linux GitHub Actions regression green
 - [x] d8ui certification of one new 5% commission order completed
 - [ ] `BEAUTY_LIVE_CHECKOUT_ENABLED=1` only after final Founder release approval
 

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiGet } from '../lib/api.js';
-import { BEAUTY_CATEGORIES, beautyText, readBeautyCatalog, filterBeautyProducts, changeBeautyBag } from '../lib/beautyCatalog.js';
+import { BEAUTY_CATEGORIES, beautyText, readBeautyCatalog, filterBeautyProducts, changeBeautyBag, visibleBeautyStorefrontProducts } from '../lib/beautyCatalog.js';
 import '../styles/beautySupply.css';
 
 const money = cents => new Intl.NumberFormat('en-US', { style:'currency', currency:'USD' }).format(cents / 100);
@@ -26,19 +26,24 @@ export default function BeautySupply() {
   const [independentOnly, setIndependentOnly] = useState(false);
   const [bag, setBag] = useState({});
   const [announcement, setAnnouncement] = useState('');
-  const [checkout, setCheckout] = useState({ liveCheckoutEnabled:false, taxMilliPercent:0 });
+  const [checkout, setCheckout] = useState({ liveCheckoutEnabled:false, sandbox:true, taxMilliPercent:0 });
 
   useEffect(() => {
     let active = true;
     setStatus('loading');
-    apiGet('/api/beauty/catalog').then(payload => {
-      const catalog = readBeautyCatalog(payload);
+    Promise.all([
+      apiGet('/api/beauty/catalog'),
+      apiGet('/api/beauty/checkout-config').catch(() => ({ sandbox:true, liveCheckoutEnabled:false, hideSandboxListings:true, taxMilliPercent:0 })),
+    ]).then(([payload, config]) => {
       if (!active) return;
+      const sandbox = config?.sandbox !== false;
+      const hideSandboxListings = config?.hideSandboxListings !== false;
+      const catalog = visibleBeautyStorefrontProducts(readBeautyCatalog(payload), { hideSandboxListings });
+      setCheckout({ liveCheckoutEnabled:config?.liveCheckoutEnabled===true, sandbox, taxMilliPercent:Number.isSafeInteger(config?.taxMilliPercent)?config.taxMilliPercent:0 });
       setProducts(catalog);
       setBag({});
       setStatus('ready');
     }).catch(() => { if (active) setStatus('unavailable'); });
-    apiGet('/api/beauty/checkout-config').then(payload => { if (active) setCheckout({ liveCheckoutEnabled:payload?.liveCheckoutEnabled===true, taxMilliPercent:Number.isSafeInteger(payload?.taxMilliPercent)?payload.taxMilliPercent:0 }); }).catch(() => {});
     return () => { active = false; };
   }, [attempt]);
 
@@ -58,17 +63,17 @@ export default function BeautySupply() {
     <div className="ifcdc-beauty__servicebar">IFCDC BEAUTY SUPPLY <span>Professional tools. Everyday essentials.</span></div>
     <header className="ifcdc-beauty__hero">
       <div><span className="ifcdc-beauty__eyebrow">THE BARBER &amp; BEAUTY STORE</span><h1 id="beauty-title">Tools. Care. Confidence.</h1><p>Discover grooming tools, beauty essentials and independent brands.</p></div>
-      <div className="ifcdc-beauty__brand-panel"><img className="ifcdc-beauty__glowing-logo" src="/icon-512.png" alt="IFCDC gold ring logo" width="144" height="144" /><div className="ifcdc-beauty__actions">{canManage && <Link to="/admin/beauty-supply">Manage store</Link>}<a href="#beauty-bag-title">Shopping bag ({bagCount})</a></div></div>
+      <div className="ifcdc-beauty__brand-panel"><img className="ifcdc-beauty__glowing-logo" src="/icon-512.png" alt="IFCDC gold ring logo" width="144" height="144" /><div className="ifcdc-beauty__actions">{canManage && <Link to="/admin/beauty-supply">Manage store</Link>}<Link to="/beauty-supply/sell">Sell with IFCDC</Link><Link to="/beauty-supply/seller">Seller desk</Link><a href="#beauty-bag-title">Shopping bag ({bagCount})</a></div></div>
     </header>
     <nav className="ifcdc-beauty__categories" aria-label="Shop by category">{['All', ...BEAUTY_CATEGORIES].map(c=><button type="button" key={c} aria-pressed={category===c} onClick={()=>setCategory(c)}>{c==='All'?'Shop all':c}</button>)}</nav>
-    <div className="ifcdc-beauty__banner"><strong>YOUR ROUTINE, UPGRADED.</strong><span>Shop the essentials. Discover your next favorite.</span><span>Pickup &amp; shipping where available</span></div>
+    <div className="ifcdc-beauty__banner"><strong>YOUR ROUTINE, UPGRADED.</strong><span>Shop the essentials. Discover your next favorite.</span><span>Pickup only. Real products appear after Founder approval.</span></div>
 
     <div className="ifcdc-beauty__layout" id="beauty-collection"><div>
       <h2>{text('collection', 'Shop the collection')}</h2>
       <div className="ifcdc-beauty__filters">
         <label>{text('search', 'Search')}<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={text('placeholder', 'Product, brand or seller')} /></label>
         <label>{text('category', 'Collection')}<select value={category} onChange={e=>setCategory(e.target.value)}><option value="All">{text('all', 'All collections')}</option>{BEAUTY_CATEGORIES.map((c,i)=><option key={c} value={c}>{text(`category${i}`, c)}</option>)}</select></label>
-        <label>{text('delivery', 'Delivery')}<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}><option value="all">{text('either', 'Pickup or shipping')}</option><option value="pickup">{text('pickupOnly', 'Pickup')}</option><option value="shipping">{text('shippingOnly', 'Shipping')}</option></select></label>
+        <label>{text('delivery', 'Delivery')}<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}><option value="all">{text('either', 'All pickup products')}</option><option value="pickup">{text('pickupOnly', 'Pickup')}</option></select></label>
       </div>
       <label className="ifcdc-beauty__check"><input type="checkbox" checked={independentOnly} onChange={e=>setIndependentOnly(e.target.checked)} />{text('independentOnly', 'Show independent product lines')}</label>
       {status === 'loading' ? <p role="status">{text('loading', 'Loading the collection…')}</p> : status === 'unavailable' ?
@@ -76,7 +81,7 @@ export default function BeautySupply() {
         visible.length ? <><p role="status">{visible.length} {text('products', 'products')}</p><div className="ifcdc-beauty__grid">{visible.map(p=><article key={p.id}>
           <div className="ifcdc-beauty__product-mark">{p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" onError={e=>{e.currentTarget.hidden=true;}}/> : <span>{p.category}<small>Product image coming soon</small></span>}</div>
           <small>{p.brand}</small><h3>{p.name}</h3><p>{text('soldBy', 'Sold by')} {p.seller}</p>{p.independentBrand && <span className="ifcdc-beauty__badge">{text('independent', 'Independent brand')}</span>}<strong>{money(p.priceCents)}</strong>
-          <p>{p.fulfillment.includes('shipping') && text('shippingOnly', 'Shipping')}{p.fulfillment.length > 1 && ' · '}{p.fulfillment.includes('pickup') && `${text('pickupOnly', 'Pickup')}: ${p.pickupLocation}`}</p>
+          <p>{p.fulfillment.includes('pickup') ? `${text('pickupOnly', 'Pickup')}: ${p.pickupLocation}` : text('pickupOnly', 'Pickup')}</p>
           <button type="button" disabled={!p.stock || (bag[p.id] || 0) >= p.stock} onClick={()=>updateBag(p, 1)}>{!p.stock ? text('outOfStock', 'Out of stock') : (bag[p.id] || 0) >= p.stock ? text('stockLimit', 'Available quantity added') : text('add', 'Add to bag')}</button>
         </article>)}</div></> : <div className="ifcdc-beauty__empty"><h3>{products.length ? text('noMatches', 'No matching products') : text('preparing', 'Our shelves are opening soon.')}</h3><p>{products.length ? text('changeFilters', 'Try another search, collection or delivery option.') : text('preparingDetail', 'We’re selecting products and confirming availability. Browse our departments above; approved products will appear here.')}</p></div>}
     </div>

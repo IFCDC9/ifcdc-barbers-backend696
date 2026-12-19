@@ -32,8 +32,8 @@ export default function BeautySandboxCheckout({catalog,disabled}){
       setMessage(reasons[e.message]||'The request did not finish. Reload test orders to recover the saved order. Do not create a duplicate payment.');
     }finally{setBusy(false);}
   }
-  return <section><h2>Founder sandbox checkout trial</h2>
-    <p>Test accounts only. Pickup orders at or below $100 including one $2.50 buyer platform fee. Sellers pay a 5% commission on the product subtotal. A product refund returns the product price. PayPal reverses a proportional share of the captured IFCDC platform amount, and IFCDC retains the remainder. Existing orders keep their original terms. Tax and shipping are simulated as zero; this does not configure live tax treatment.</p>
+  return <section><h2>Orders, pickup and settlement</h2>
+    <p>Reload orders to track pickup while checkout stays closed. Mark a paid order ready, then collected, after the buyer arrives. New payments stay closed until Founder release approval. Pickup orders use one $2.50 buyer platform fee and a 5% seller commission. Sellers pay no subscription fee.</p>
     <p>Save catalog changes first. Stock is reserved until a verified payment or explicit release. Expired reservations are not automatically released.</p>
     <fieldset disabled={disabled||busy}><legend>Choose pickup products</legend>
       {!products.length&&<p>Add and publish a stocked pickup product for your authorized test seller, then save the catalog.</p>}
