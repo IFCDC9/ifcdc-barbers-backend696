@@ -4,7 +4,7 @@ Prepared 19 Dec 2026. Values are not set by this packet. Live checkout stays clo
 
 | Field | Current hold | Set only after |
 | --- | --- | --- |
-| `BEAUTY_DATABASE_URL` | Unset | Founder approval of the dedicated Beauty database cost |
+| `BEAUTY_DATABASE_URL` | Set locally for `ifcdc-beauty-marketplace`; unset on production Render | Founder production deploy approval |
 | `DATABASE_URL` | Existing Barbers production URL | No Beauty change |
 | `BEAUTY_PAYPAL_CLIENT_ID` | Established on IFCDC Beauty Marketplace Live; not stored locally | Secure Founder entry |
 | `BEAUTY_PAYPAL_CLIENT_SECRET` | Established on the live REST app; not stored locally | Secure Founder entry |

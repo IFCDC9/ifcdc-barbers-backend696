@@ -2,7 +2,7 @@
 
 Updated 19 Dec 2026. PayPal is reviewing the IFCDC Beauty Marketplace partner application submitted that day. Live checkout stays closed. Automatic deployment of this candidate stays off. Certified sandbox orders remain on d8ui and are not copied into production.
 
-This packet does not create a database, apply SQL, set Render variables, request PayPal credentials, enable live checkout, or deploy production.
+This packet does not set Render variables, request PayPal credentials, enable live checkout, or deploy production. The Founder later created Free Plan project `ifcdc-beauty-marketplace`. Production SQL is applied only to that dedicated database.
 
 ## Current live state
 
@@ -107,9 +107,9 @@ Unsigned POST currently returns 400 `webhook_not_verified` on both hosts. Live s
 Complete only after Founder approval of each gated item. Keep automatic deployment off. Keep live checkout disabled until the last Founder release action.
 
 - [x] Linux Ubuntu regression green on PR #42 head `557c1e6ac`
-- [ ] Dedicated Beauty production database created after cost approval
+- [x] Dedicated Beauty production database created after Founder Free Plan project creation
 - [ ] `BEAUTY_DATABASE_URL` set on production and different from `DATABASE_URL`
-- [ ] Production Beauty SQL applied only to that dedicated database
+- [x] Production Beauty SQL applied only to that dedicated database
 - [ ] Real catalog intake supplied and validated; sandbox test products removed from production Beauty data
 - [ ] PayPal partner authorization and production BN code received
 - [ ] Existing live Beauty PayPal app capabilities verified without printing credentials
@@ -127,4 +127,4 @@ The production deployment checklist and rollback procedure are in `docs/beauty-p
 
 ## Hold
 
-Do not merge PR #42 from this packet. Do not deploy production. Do not apply production SQL. Do not enable live checkout. Preserve certified sandbox records on d8ui.
+Do not merge PR #42 from this packet. Do not deploy production. Do not enable live checkout. Preserve certified sandbox records on d8ui. The current prelaunch packet is `docs/beauty-production-deployment.md`.

@@ -79,13 +79,13 @@ The d8ui Beauty webhook endpoint rejects unsigned deliveries with `webhook_not_v
 
 ## Production infrastructure preparation
 
-The 18 Dec 2026 infrastructure packet is `docs/beauty-production-infrastructure.md`. Dedicated database configuration, migration order, hosting-cost estimate, empty catalog draft, tax limits, live webhook plan, and the activation checklist are prepared there. Live checkout remains closed. Production SQL is not applied. No new PayPal credentials are requested.
+The dedicated Free Plan project `ifcdc-beauty-marketplace` now holds the applied production SQL, including photographs. The catalog is empty. Live checkout remains closed. Production Render does not yet have `BEAUTY_DATABASE_URL`. No new PayPal credentials are requested. The prelaunch packet is `docs/beauty-production-deployment.md`.
 
 ## Production configuration checklist
 
-- [ ] Dedicated Beauty production database created and reachable
+- [x] Dedicated Beauty production database created and reachable
 - [ ] `BEAUTY_DATABASE_URL` set on production and different from `DATABASE_URL`
-- [ ] Production Beauty SQL applied only to that dedicated database
+- [x] Production Beauty SQL applied only to that dedicated database
 - [ ] Real Beauty catalog loaded; sandbox test products removed from production Beauty data
 - [ ] Live Beauty PayPal app credentials set as `BEAUTY_PAYPAL_*`, not booking `PAYPAL_*`
 - [ ] `BEAUTY_PAYPAL_ENV=live` only after Founder approval

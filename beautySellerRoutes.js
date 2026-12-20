@@ -88,7 +88,12 @@ export function createBeautySellerRouter({
     }
   });
 
-  router.post('/api/beauty/seller/photos', upload.single('photo'), async (req, res) => {
+  router.post('/api/beauty/seller/photos', (req, res, next) => {
+    upload.single('photo')(req, res, (error) => {
+      if (error) return res.status(400).json({ error: 'invalid_product_photo' });
+      next();
+    });
+  }, async (req, res) => {
     try {
       const owned = await requireOwnedSeller(req, res);
       if (!owned) return;

@@ -13,6 +13,7 @@ const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 test('detectBeautyPhotoType accepts PNG and rejects truncated files', () => {
   assert.equal(detectBeautyPhotoType(png), 'image/png');
   assert.equal(detectBeautyPhotoType(Buffer.from('not-an-image')), null);
+  assert.equal(detectBeautyPhotoType(Buffer.concat([png, Buffer.alloc(2 * 1024 * 1024)])), null);
 });
 
 test('prelaunch seller desk isolates inventory, requires Founder publication, and keeps checkout closed', async () => {
@@ -91,6 +92,10 @@ test('prelaunch seller desk isolates inventory, requires Founder publication, an
     const photoGet = await request(photo.imageUrl);
     assert.equal(photoGet.status, 200);
     assert.equal(photoGet.headers.get('content-type'), 'image/png');
+
+    const oversizedBody = new FormData();
+    oversizedBody.append('photo', new Blob([Buffer.concat([png, Buffer.alloc((2 * 1024 * 1024) + 1)])], { type: 'image/png' }), 'huge.png');
+    assert.equal((await request('/api/beauty/seller/photos', 'sellerA', { method: 'POST', body: oversizedBody })).status, 400);
 
     const productA = {
       id: 'product_north_oil', sellerId: deskA.seller.id, name: 'Clipper oil', brand: 'North Chair', category: 'Hair care',
