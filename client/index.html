@@ -33,8 +33,49 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
+    <!--
+      Analytics: GTM-KQRMQ6JT is the only Google loader.
+      GA4 G-1E87FMX4B7 is configured inside that container (Founder).
+      Do not add googletagmanager.com/gtag/js?id=G-1E87FMX4B7 — duplicate hits.
+      No UA, Ads remarketing, Facebook, or PayPal pixels.
+      Consent: no cookie banner on this SPA. Ads storage denied; analytics granted
+      with privacy-safe defaults. SMS consent is unrelated. See docs/GA4_DEBUGVIEW.md.
+    -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag("consent", "default", {
+        ad_storage: "denied",
+        ad_user_data: "denied",
+        ad_personalization: "denied",
+        analytics_storage: "granted",
+        functionality_storage: "granted",
+        personalization_storage: "denied",
+        security_storage: "granted",
+        wait_for_update: 500
+      });
+      gtag("set", "ads_data_redaction", true);
+      gtag("set", "url_passthrough", false);
+    </script>
+    <script>
+      (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({"gtm.start":
+      new Date().getTime(),event:"gtm.js",send_page_view:false,allow_google_signals:false});
+      var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!="dataLayer"?"&l="+l:"";
+      j.async=true;j.src="https://www.googletagmanager.com/gtm.js?id="+i+dl;
+      f.parentNode.insertBefore(j,f);
+      })(window,document,"script","dataLayer","GTM-KQRMQ6JT");
+    </script>
   </head>
   <body>
+    <noscript>
+      <iframe
+        src="https://www.googletagmanager.com/ns.html?id=GTM-KQRMQ6JT"
+        height="0"
+        width="0"
+        style="display:none;visibility:hidden"
+        title="Google Tag Manager"
+      ></iframe>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

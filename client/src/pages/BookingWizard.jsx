@@ -26,6 +26,7 @@ import ProviderTypeDropdown from "../components/ProviderTypeDropdown.jsx";
 import { providerTypeLabel } from "../lib/providerTypes.js";
 import BookingMonthCalendar from "../components/BookingMonthCalendar.jsx";
 import { fetchMyLoyalty } from "../services/loyaltyApi.js";
+import { trackBookingCompleted } from "../analytics/dataLayer.js";
 
 const FALLBACK_SERVICE_PRICE = 25;
 const CHECKOUT_STORAGE = "ifcdc_app_checkout_pending";
@@ -360,6 +361,7 @@ export default function BookingWizard() {
           platformFee: Number(b.platformFee ?? b.platform_fee ?? IFCDC_PLATFORM_FEE_USD),
           emailSent: finalized?.emailSent,
         });
+        trackBookingCompleted();
         setStep(6);
         sessionStorage.removeItem(CHECKOUT_STORAGE);
         try {
