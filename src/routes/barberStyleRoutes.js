@@ -17,6 +17,7 @@ const {
   resolveBarberUuidByName,
   listGalleryStylesForBarber,
 } = requireCjs("../../styleGalleryStore.cjs")
+const { filterPublicProfessionalNames, isPublicProfessionalVisible } = requireCjs("../../publicPublicationPolicy.cjs")
 
 const dbQuery = (text, params) => db.query(text, params)
 
@@ -69,7 +70,7 @@ router.get("/roster", async (_req, res) => {
   } catch {
     // `barbers` table may be absent in some environments
   }
-  const barbers = [...names].sort((a, b) => a.localeCompare(b))
+  const barbers = filterPublicProfessionalNames([...names].sort((a, b) => a.localeCompare(b)))
   res.json({ ok: true, barbers })
 })
 
@@ -97,6 +98,9 @@ router.get("/styles", async (req, res) => {
     const barber = norm(req.query?.barber)
     if (!barber) {
       return res.status(400).json({ ok: false, error: "validation_failed", message: "barber query required" })
+    }
+    if (!isPublicProfessionalVisible(barber)) {
+      return res.status(404).json({ ok: false, error: "not_found", message: "Barber not found" })
     }
     const barberUuid = await resolveBarberUuidByName(dbQuery, barber)
     if (barberUuid) {

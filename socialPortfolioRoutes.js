@@ -7,6 +7,7 @@ import {
   HAIRCUT_STYLE_CATEGORIES,
   CONTENT_REPORT_REASONS,
 } from "./socialPortfolioConstants.js";
+import { filterPublicProfessionals, isPublicProfessionalVisible } from "./publicPublicationPolicy.js";
 import {
   addReviewPhotos,
   adminDeleteReview,
@@ -99,6 +100,7 @@ export function createSocialPortfolioRouter() {
         viewer,
       });
       if (!result.ok) return res.status(400).json(result);
+      result.photos = filterPublicProfessionals(result.photos || []);
       res.set("Cache-Control", "no-store, no-cache, must-revalidate");
       return res.json(result);
     } catch (e) {
@@ -225,6 +227,9 @@ export function createSocialPortfolioRouter() {
         reviewOffset: req.query?.offset || 0,
       });
       if (!result.ok) return res.status(404).json(result);
+      if (!isPublicProfessionalVisible({ id: result.portfolio?.id, name: result.portfolio?.name })) {
+        return res.status(404).json({ ok: false, message: "Barber not found" });
+      }
       res.set("Cache-Control", "public, max-age=60");
       return res.json(result);
     } catch (e) {

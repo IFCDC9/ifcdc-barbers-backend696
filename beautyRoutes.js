@@ -10,6 +10,7 @@ import { dbQuery, beautyDbQuery } from './db.js';
 import { resolveAuthPayload } from './authRoutes.js';
 import { isJwtGlobalSuperScope } from './authPlatformJwt.js';
 import { createBeautyCatalogStore, publicBeautyCatalog } from './beautyCatalogService.js';
+import { beautyPublicCatalogLocked, lockedPublicBeautyCatalog } from './publicPublicationPolicy.js';
 import { beautyCheckoutReadiness, beautyHideSandboxListings, beautyTaxQuote } from './beautyCheckoutGate.js';
 import { appendSellerApplication, reviewSellerApplication, summarizeBeautyInventory, summarizeBeautyRevenue } from './beautySellerDesk.js';
 import { createBeautySellerRouter } from './beautySellerRoutes.js';
@@ -32,7 +33,7 @@ export function createBeautyRouter({ query = dbQuery, beautyQuery, resolveToken 
   });
   router.use(createSandboxWebhookRouter());
   router.get('/api/beauty/catalog', async (_req, res) => {
-    try { res.json(publicBeautyCatalog(await store.read(), { hideSandboxListings:beautyHideSandboxListings() })); }
+    try { res.json(beautyPublicCatalogLocked() ? lockedPublicBeautyCatalog() : publicBeautyCatalog(await store.read(), { hideSandboxListings:beautyHideSandboxListings() })); }
     catch { res.status(503).json({ error:'catalog_unavailable' }); }
   });
   router.post('/api/beauty/seller-applications', express.json({ limit:'8kb' }), async (req, res) => {
@@ -66,7 +67,7 @@ export function createBeautyRouter({ query = dbQuery, beautyQuery, resolveToken 
       const ready=beautyCheckoutReadiness(provider);
       let tax={taxTreatment:'simulated_zero_tax_sandbox_only',taxBps:0,taxRate:'0',taxMilliPercent:0};
       if(ready.live){try{tax=beautyTaxQuote(0,process.env,'live');}catch{tax={taxTreatment:'unconfigured',taxBps:0,taxRate:null,taxMilliPercent:0};}}
-      res.json({liveCheckoutEnabled:ready.liveCheckoutEnabled===true,sandbox:ready.mode!=='live',hideSandboxListings:beautyHideSandboxListings(),taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,taxRate:tax.taxRate||null,taxMilliPercent:Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0,pickupOnly:true,sellerSubscriptionFeeCents:0});
+      res.json({liveCheckoutEnabled:ready.liveCheckoutEnabled===true,sandbox:ready.mode!=='live',hideSandboxListings:beautyHideSandboxListings(),taxTreatment:tax.taxTreatment,taxBps:Number.isSafeInteger(tax.taxBps)?tax.taxBps:0,taxRate:tax.taxRate||null,taxMilliPercent:Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0,pickupOnly:true,sellerSubscriptionFeeCents:0,comingSoon:beautyPublicCatalogLocked(),publicStorefront:beautyPublicCatalogLocked()?'coming_soon':'open'});
     } catch { res.status(503).json({ error:'checkout_config_unavailable' }); }
   });
   router.post('/api/beauty/quote', express.json({ limit:'32kb' }), async (req, res) => {

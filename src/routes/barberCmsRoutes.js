@@ -11,6 +11,9 @@ import {
   getStyleBarberId,
 } from "../services/barberCmsStore.js"
 import { getProfileById } from "../services/barberProfileStore.js"
+import { createRequire } from "node:module"
+const requireCjs = createRequire(import.meta.url)
+const { isPublicProfessionalVisible } = requireCjs("../../publicPublicationPolicy.cjs")
 
 export const stylesRouter = express.Router()
 export const imagesRouter = express.Router()
@@ -24,7 +27,7 @@ async function listStylesHandler(barberId, res) {
     return jsonErr(res, 400, "invalid_barber_id", "Valid barberId required")
   }
   const p = await getProfileById(bid)
-  if (!p) return jsonErr(res, 404, "barber_not_found", "Barber not found")
+  if (!p || !isPublicProfessionalVisible(p)) return jsonErr(res, 404, "barber_not_found", "Barber not found")
   const styles = await listStylesWithImages(bid)
   return res.json({ ok: true, barberId: bid, styles })
 }

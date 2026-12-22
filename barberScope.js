@@ -60,7 +60,7 @@ export async function ensureBarberForUser(userId) {
   const displayName = String(row?.name || row?.email || "Barber").trim() || "Barber";
 
   const ins = await dbQuery(
-    `INSERT INTO barbers (user_id, name) VALUES ($1::uuid, $2) RETURNING id`,
+    `INSERT INTO barbers (user_id, name, booking_hidden) VALUES ($1::uuid, $2, true) RETURNING id`,
     [uid, displayName],
   );
   const newId = ins.rows?.[0]?.id;

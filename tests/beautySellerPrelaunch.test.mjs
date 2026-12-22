@@ -119,10 +119,11 @@ test('prelaunch seller desk isolates inventory, requires Founder publication, an
     };
     assert.equal((await request('/api/beauty/admin/catalog', 'founder', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(published) })).status, 200);
     const storefront = await (await request('/api/beauty/catalog')).json();
-    assert.equal(storefront.products.length, 1);
-    assert.equal(storefront.products[0].name, 'Clipper oil');
+    assert.equal(storefront.products.length, 0);
+    assert.equal(storefront.comingSoon, true);
     assert.equal(storefront.checkoutEnabled, false);
-    assert.equal('wholesaleCostCents' in storefront.products[0], false);
+    const publishedAdmin = await (await request('/api/beauty/admin/catalog', 'founder')).json();
+    assert.equal(publishedAdmin.products.some((product) => product.name === 'Clipper oil' && product.status === 'published'), true);
 
     const stale = await request('/api/beauty/seller/products', 'sellerA', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: deskA.revision, products: [productA] }) });
     assert.equal(stale.status, 409);

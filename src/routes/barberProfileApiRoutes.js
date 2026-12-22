@@ -12,6 +12,7 @@ import {
   removeGalleryUrl,
   deleteProfileById,
 } from "../services/barberProfileStore.js"
+import { filterPublicProfessionals, isPublicProfessionalVisible } from "../../publicPublicationPolicy.js"
 
 const router = express.Router()
 
@@ -21,7 +22,7 @@ const jsonErr = (res, status, code, message) =>
 /** GET /api/barbers — public list (id, name, bio) */
 router.get("/", async (_req, res) => {
   try {
-    const profiles = await listProfiles()
+    const profiles = filterPublicProfessionals(await listProfiles())
     const barbers = profiles.map((p) => ({ id: p.id, name: p.name, bio: p.bio || "" }))
     return res.json({ ok: true, barbers, profiles })
   } catch (e) {
@@ -70,7 +71,7 @@ router.delete("/:id(\\d+)", requireAdmin, async (req, res) => {
 /** GET /api/barbers/profiles — public list */
 router.get("/profiles", async (_req, res) => {
   try {
-    const profiles = await listProfiles()
+    const profiles = filterPublicProfessionals(await listProfiles())
     return res.json({ ok: true, profiles })
   } catch (e) {
     console.error("[barbers/profiles] list:", e)
@@ -82,7 +83,7 @@ router.get("/profiles", async (_req, res) => {
 router.get("/profiles/:id", async (req, res) => {
   try {
     const p = await getProfileById(req.params.id)
-    if (!p) return jsonErr(res, 404, "not_found", "Profile not found")
+    if (!p || !isPublicProfessionalVisible(p)) return jsonErr(res, 404, "not_found", "Profile not found")
     return res.json({ ok: true, profile: p })
   } catch (e) {
     return jsonErr(res, 500, "get_failed", e instanceof Error ? e.message : String(e))
@@ -95,6 +96,7 @@ router.get("/profile", async (req, res) => {
     const name = String(req.query?.name || "").trim()
     if (!name) return jsonErr(res, 400, "name_required", "Query ?name= is required")
     const p = await getProfileByName(name)
+    if (p && !isPublicProfessionalVisible(p)) return jsonErr(res, 404, "not_found", "Profile not found")
     return res.json({ ok: true, profile: p })
   } catch (e) {
     return jsonErr(res, 500, "get_failed", e instanceof Error ? e.message : String(e))
@@ -105,7 +107,7 @@ router.get("/profile", async (req, res) => {
 router.get("/:id(\\d+)", async (req, res) => {
   try {
     const p = await getProfileById(req.params.id)
-    if (!p) return jsonErr(res, 404, "not_found", "Profile not found")
+    if (!p || !isPublicProfessionalVisible(p)) return jsonErr(res, 404, "not_found", "Profile not found")
     return res.json({ ok: true, profile: p, barber: p })
   } catch (e) {
     return jsonErr(res, 500, "get_failed", e instanceof Error ? e.message : String(e))

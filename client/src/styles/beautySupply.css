@@ -58,3 +58,12 @@
 @media(max-width:1000px){.ifcdc-beauty__brand-panel{width:100%;flex-direction:row;justify-content:space-between;gap:16px}.ifcdc-beauty__glowing-logo{width:100px;height:100px}.ifcdc-beauty__brand-panel .ifcdc-beauty__actions{justify-content:flex-end}}
 @media(max-width:400px){.ifcdc-beauty__brand-panel{align-items:flex-start;flex-direction:column}.ifcdc-beauty__brand-panel .ifcdc-beauty__actions{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){.ifcdc-beauty__glowing-logo{animation:none}}
+
+.ifcdc-beauty--prelaunch .ifcdc-beauty__hero h1{letter-spacing:.08em}
+.ifcdc-beauty__prelaunch-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding:28px}
+.ifcdc-beauty__prelaunch-grid article{background:linear-gradient(150deg,#181e27,#101419);border:1px solid #3a3e44;border-radius:10px;overflow:hidden;min-width:0}
+.ifcdc-beauty__prelaunch-grid img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#11151b}
+.ifcdc-beauty__prelaunch-grid h2{font-size:16px;margin:14px 14px 6px;color:#f8f3e6}
+.ifcdc-beauty__prelaunch-grid p{font-size:12px;margin:0 14px 16px;color:#b9bec7}
+@media(max-width:1000px){.ifcdc-beauty__prelaunch-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:20px}}
+@media(max-width:650px){.ifcdc-beauty__prelaunch-grid{grid-template-columns:1fr;padding:16px}}

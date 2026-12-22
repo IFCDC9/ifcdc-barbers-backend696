@@ -3,6 +3,7 @@
  */
 const { fetchPublicBarberServices, stripQuotes } = require("./bookingServicesCatalog.cjs");
 const { bookableBarberWhereSql } = require("./barberBookingPolicy.cjs");
+const { filterPublicProfessionals } = require("./publicPublicationPolicy.cjs");
 
 async function resolveBarberRowByName(dbQuery, barberName) {
   const br = await dbQuery(
@@ -151,7 +152,7 @@ async function handlePublicBarbersListGet(req, res, dbQuery) {
     throw e;
   }
 
-  const barbers = rows.map((row) => ({
+  const barbers = filterPublicProfessionals(rows.map((row) => ({
     id: row.id,
     name: row.name,
     photo: row.photo || "",
@@ -159,7 +160,7 @@ async function handlePublicBarbersListGet(req, res, dbQuery) {
     providerType: row.provider_type || "barber",
     businessId: row.business_id != null ? Number(row.business_id) || row.business_id : null,
     active: true,
-  }));
+  })));
 
   console.log("[app-bookings/barbers]", {
     channel,

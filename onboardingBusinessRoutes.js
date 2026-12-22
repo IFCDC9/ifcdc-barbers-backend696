@@ -103,8 +103,8 @@ export function mountOnboardingBusinessRoutes(app) {
 
       if (!Number.isFinite(barberId)) {
         const barberIns = await dbQuery(
-          `INSERT INTO barbers (name, business_id, user_id, phone, verification_status)
-           VALUES ($1, $2, $3::uuid, $4, 'pending')
+          `INSERT INTO barbers (name, business_id, user_id, phone, verification_status, booking_hidden)
+           VALUES ($1, $2, $3::uuid, $4, 'pending', true)
            RETURNING id`,
           [barberName, businessId, user.id, businessPhone],
         );
@@ -124,8 +124,8 @@ export function mountOnboardingBusinessRoutes(app) {
         );
         if (!upd.rows?.length) {
           const barberIns = await dbQuery(
-            `INSERT INTO barbers (name, business_id, user_id, phone, verification_status)
-             VALUES ($1, $2, $3::uuid, $4, 'pending')
+            `INSERT INTO barbers (name, business_id, user_id, phone, verification_status, booking_hidden)
+             VALUES ($1, $2, $3::uuid, $4, 'pending', true)
              RETURNING id`,
             [barberName, businessId, user.id, businessPhone],
           );

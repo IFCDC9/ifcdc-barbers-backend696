@@ -310,6 +310,24 @@ export function mediaUrl(path) {
   return resolveStyleImageUrl(path, getApiOrigin());
 }
 
+export async function getManageBarbers() {
+  const origin = getApiOrigin();
+  const url = `${origin}/barbers/manage`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/json", ...getJwtOrAdminKeyHeaders() },
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(text?.slice(0, 200) || `HTTP ${res.status} from ${url}`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Not JSON from ${url}`);
+  }
+}
+
 export async function getBarbers() {
   const origin = getApiOrigin();
   const url = `${origin}/barbers`;

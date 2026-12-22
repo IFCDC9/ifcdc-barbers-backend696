@@ -30,6 +30,7 @@ const {
 const { MAX_STYLE_GALLERY_BATCH_UPLOAD } = requireCjs("./styleGalleryConstants.cjs");
 const { assertPersistableImageUrl, isPlaceholderImageUrl } = requireCjs("./styleImageUrl.cjs");
 const { isUuidBarberId } = requireCjs("./barberIdentity.cjs");
+const { filterPublicProfessionals, isPublicProfessionalVisible } = requireCjs("./publicPublicationPolicy.cjs");
 
 function normalizeCategory(raw) {
   return normalizeDiscoverCategory(raw);
@@ -95,7 +96,7 @@ export function createStylesRouter() {
   // Public — published bookable styles (barber_services + legacy styles table)
   router.get("/", async (_req, res) => {
     try {
-      const styles = await listAllPublishedBookingStyles(dbQuery);
+      const styles = filterPublicProfessionals(await listAllPublishedBookingStyles(dbQuery));
       res.set("Cache-Control", "no-store");
       return res.json({ ok: true, styles });
     } catch (e) {
