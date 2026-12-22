@@ -29,6 +29,7 @@ function actorFromReq(req) {
 }
 
 const requireCjs = createRequire(import.meta.url);
+const { isPublicProfessionalVisible } = requireCjs("./publicPublicationPolicy.cjs");
 const { handlePublicBarberServicesGet } = requireCjs("./bookingPublicHandlers.cjs");
 const { loadServiceImageSourcesForBarber, pickServiceImageUrl } = requireCjs("./serviceImageEnrichment.cjs");
 const { resolvePublishedImageUrl } = requireCjs("./styleImageUrl.cjs");
@@ -200,7 +201,7 @@ export function createBarberBusinessRouter({ uploadDir } = {}) {
     }
     try {
       const exists = await dbQuery(`SELECT id FROM barbers WHERE id::text = $1 LIMIT 1`, [bid]);
-      if (!exists.rows?.length) {
+      if (!exists.rows?.length || !isPublicProfessionalVisible({ id: exists.rows[0].id })) {
         return res.status(404).json({ error: "not_found", message: "Barber not found" });
       }
       const payload = await buildPublicBarberPricingResponse(bid);
@@ -219,7 +220,7 @@ export function createBarberBusinessRouter({ uploadDir } = {}) {
     }
     try {
       const exists = await dbQuery(`SELECT id FROM barbers WHERE id::text = $1 LIMIT 1`, [bid]);
-      if (!exists.rows?.length) {
+      if (!exists.rows?.length || !isPublicProfessionalVisible({ id: exists.rows[0].id })) {
         return res.status(404).json({ error: "not_found", message: "Barber not found" });
       }
       const { computeStyleBookingBreakdown } = await import("./bookingBreakdown.js");

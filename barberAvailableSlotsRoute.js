@@ -1,9 +1,13 @@
+import { createRequire } from "node:module";
 import { dbQuery } from "./db.js";
 import {
   getAvailableSlotsForBarberDate,
   loadBarberSchedule,
   resolveBookingDateLabelToYmd,
 } from "./barberSlotEngine.js";
+
+const requireCjs = createRequire(import.meta.url);
+const { isPublicProfessionalVisible, resolvePublicProfessionalAccount } = requireCjs("./publicPublicationPolicy.cjs");
 
 function stripQuotes(s) {
   let t = String(s ?? "").trim();
@@ -29,25 +33,15 @@ export async function handleBarberAvailableSlotsGet(req, res) {
       });
     }
 
-    let barberId = barberIdRaw || null;
-    let name = barberName;
-
-    if (barberIdRaw) {
-      const r = await dbQuery(`SELECT id, name FROM barbers WHERE id::text = $1 LIMIT 1`, [barberIdRaw]);
-      if (r.rows?.[0]) {
-        barberId = r.rows[0].id;
-        name = String(r.rows[0].name || barberName || "");
-      }
-    } else if (barberName) {
-      const r = await dbQuery(
-        `SELECT id, name FROM barbers WHERE lower(trim(name)) = lower(trim($1)) ORDER BY id ASC LIMIT 1`,
-        [barberName],
-      );
-      if (r.rows?.[0]) {
-        barberId = r.rows[0].id;
-        name = String(r.rows[0].name || barberName);
-      }
+    const account = await resolvePublicProfessionalAccount(dbQuery, {
+      id: barberIdRaw,
+      name: barberName,
+    });
+    if (!isPublicProfessionalVisible(account)) {
+      return res.status(404).json({ ok: false, error: "not_found", message: "Barber not found" });
     }
+    let barberId = account.id;
+    let name = String(account.name || barberName || "");
 
     let timezone = process.env.SHOP_TIMEZONE || "America/New_York";
     if (barberId != null) {

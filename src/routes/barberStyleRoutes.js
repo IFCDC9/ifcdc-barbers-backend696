@@ -4,7 +4,6 @@ import db from "../db/db.js"
 import { requireAdmin } from "../middleware/requireAdmin.js"
 import { uploadMemory } from "../middleware/uploadMemory.js"
 import {
-  ensureBarberStylePhotosTable,
   listStylesByBarber,
   insertStylePhoto,
 } from "../services/barberStylePhotoStore.js"
@@ -17,7 +16,11 @@ const {
   resolveBarberUuidByName,
   listGalleryStylesForBarber,
 } = requireCjs("../../styleGalleryStore.cjs")
-const { filterPublicProfessionalNames, isPublicProfessionalVisible } = requireCjs("../../publicPublicationPolicy.cjs")
+const {
+  filterPublicProfessionals,
+  resolvePublicProfessionalAccount,
+  isPublicProfessionalVisible,
+} = requireCjs("../../publicPublicationPolicy.cjs")
 
 const dbQuery = (text, params) => db.query(text, params)
 
@@ -48,29 +51,18 @@ const parseTags = (raw) => {
  * Public: barber display names from DB (styles + barbers table) for website sync.
  */
 router.get("/roster", async (_req, res) => {
-  const names = new Set()
-  try {
-    await ensureBarberStylePhotosTable()
-    const r = await db.query(
-      `SELECT DISTINCT TRIM(barber_name) AS n FROM barber_style_photos WHERE TRIM(barber_name) <> ''`
-    )
-    for (const row of r.rows || []) {
-      if (row.n) names.add(String(row.n).trim())
-    }
-  } catch (e) {
-    console.warn("[barbers/roster] style photos:", e?.message || e)
-  }
+  const rows = []
   try {
     const r2 = await db.query(
-      `SELECT DISTINCT TRIM(name) AS n FROM barbers WHERE TRIM(COALESCE(name,'')) <> ''`
+      `SELECT id::text AS id, TRIM(name) AS name FROM barbers WHERE TRIM(COALESCE(name,'')) <> ''`
     )
     for (const row of r2.rows || []) {
-      if (row.n) names.add(String(row.n).trim())
+      if (row.id && row.name) rows.push({ id: row.id, name: String(row.name).trim() })
     }
   } catch {
     // `barbers` table may be absent in some environments
   }
-  const barbers = filterPublicProfessionalNames([...names].sort((a, b) => a.localeCompare(b)))
+  const barbers = [...new Set(filterPublicProfessionals(rows).map((row) => row.name))].sort((a, b) => a.localeCompare(b))
   res.json({ ok: true, barbers })
 })
 
@@ -99,10 +91,11 @@ router.get("/styles", async (req, res) => {
     if (!barber) {
       return res.status(400).json({ ok: false, error: "validation_failed", message: "barber query required" })
     }
-    if (!isPublicProfessionalVisible(barber)) {
+    const account = await resolvePublicProfessionalAccount(dbQuery, { name: barber, id: barber })
+    if (!isPublicProfessionalVisible(account)) {
       return res.status(404).json({ ok: false, error: "not_found", message: "Barber not found" })
     }
-    const barberUuid = await resolveBarberUuidByName(dbQuery, barber)
+    const barberUuid = account.id
     if (barberUuid) {
       const gallery = await listGalleryStylesForBarber(dbQuery, barberUuid)
       if (gallery.length) {
@@ -122,7 +115,7 @@ router.get("/styles", async (req, res) => {
         })
       }
     }
-    const styles = await listStylesByBarber(barber)
+    const styles = await listStylesByBarber(account.name || barber)
     res.json({
       ok: true,
       barberName: barber,

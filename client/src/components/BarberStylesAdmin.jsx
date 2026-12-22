@@ -26,7 +26,7 @@ export default function BarberStylesAdmin({ barberId, barberName, onChanged }) {
     setLoading(true);
     setMsg("");
     try {
-      const j = await apiGet(`/api/styles/barber/${barberId}`);
+      const j = await apiGet(`/api/styles/barber/${barberId}`, { headers: adminHeaders() });
       setStyles(Array.isArray(j?.styles) ? j.styles : []);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "load_styles_failed");

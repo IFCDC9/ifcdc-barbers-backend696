@@ -17,6 +17,7 @@ export const PUBLIC_PROFESSIONAL_ALLOWLIST = Object.freeze([
 
 const ALLOWED_IDS = new Set(PUBLIC_PROFESSIONAL_ALLOWLIST.map((row) => row.id.toLowerCase()));
 const ALLOWED_NAMES = new Set(PUBLIC_PROFESSIONAL_ALLOWLIST.map((row) => row.name.trim().toLowerCase()));
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function normalizePublicName(value) {
   return String(value || "").trim().toLowerCase();
@@ -31,16 +32,18 @@ export function isAllowlistedPublicProfessionalName(name) {
   return ALLOWED_NAMES.has(normalizePublicName(name));
 }
 
+export function extractPublicProfessionalId(row) {
+  if (row == null) return "";
+  if (typeof row !== "object") {
+    const raw = String(row).trim();
+    return UUID_RE.test(raw) ? raw : "";
+  }
+  return String(row.id ?? row.barberId ?? row.barber_id ?? "").trim();
+}
+
 export function isPublicProfessionalVisible(row) {
   if (!FOUNDER_PUBLICATION_LOCK) return true;
-  if (!row || typeof row !== "object") {
-    return isAllowlistedPublicProfessionalName(row);
-  }
-  const id = row.id ?? row.barberId ?? row.barber_id;
-  if (id != null && String(id).trim() !== "") {
-    return isAllowlistedPublicProfessionalId(id);
-  }
-  return isAllowlistedPublicProfessionalName(row.name ?? row.barberName ?? row.barber_name);
+  return isAllowlistedPublicProfessionalId(extractPublicProfessionalId(row));
 }
 
 export function filterPublicProfessionals(rows) {
@@ -52,7 +55,111 @@ export function filterPublicProfessionals(rows) {
 export function filterPublicProfessionalNames(names) {
   if (!Array.isArray(names)) return [];
   if (!FOUNDER_PUBLICATION_LOCK) return names;
-  return names.filter((name) => isAllowlistedPublicProfessionalName(name));
+  return [];
+}
+
+export function hasAdminPublicationBypass(req) {
+  const expectedKey = String(process.env.ADMIN_SECRET || "").trim();
+  const adminKey = String(req?.get?.("x-admin-key") || req?.headers?.["x-admin-key"] || "").trim();
+  return Boolean(expectedKey) && adminKey === expectedKey;
+}
+
+function preferAllowlistedAccount(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const allowed = list.find((row) => isAllowlistedPublicProfessionalId(row?.id));
+  return allowed || list[0] || null;
+}
+
+async function lookupBarberById(dbQuery, id) {
+  const key = String(id || "").trim();
+  if (!key) return null;
+  const r = await dbQuery(`SELECT id::text AS id, name FROM barbers WHERE id::text = $1 LIMIT 1`, [key]);
+  return r.rows?.[0] || null;
+}
+
+async function lookupBarbersByName(dbQuery, name) {
+  const key = String(name || "").trim();
+  if (!key) return [];
+  const r = await dbQuery(
+    `SELECT id::text AS id, name FROM barbers WHERE lower(trim(name)) = lower(trim($1)) ORDER BY id ASC`,
+    [key],
+  );
+  return r.rows || [];
+}
+
+async function lookupBarberBySlug(dbQuery, slug) {
+  const key = String(slug || "").trim();
+  if (!key) return null;
+  try {
+    const r = await dbQuery(
+      `SELECT id::text AS id, name FROM barbers WHERE lower(public_slug) = lower($1) LIMIT 1`,
+      [key],
+    );
+    return r.rows?.[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+async function lookupLegacyProfile(dbQuery, id) {
+  const n = Number(id);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  try {
+    const r = await dbQuery(`SELECT id, name FROM barber_profiles WHERE id = $1 LIMIT 1`, [n]);
+    return r.rows?.[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve a public ID, slug, legacy numeric profile, or display name to a verified barbers row.
+ * Name matches prefer the allowlisted account ID when more than one row shares the name.
+ */
+export async function resolvePublicProfessionalAccount(dbQuery, request = {}) {
+  if (typeof dbQuery !== "function") return null;
+  const raw = request && typeof request === "object" ? request : { id: request };
+  const id = String(raw.id ?? raw.barberId ?? raw.barber_id ?? "").trim();
+  const name = String(raw.name ?? raw.barberName ?? raw.barber_name ?? "").trim();
+  const slug = String(raw.slug ?? raw.publicSlug ?? raw.public_slug ?? "").trim();
+
+  if (id) {
+    const byId = await lookupBarberById(dbQuery, id);
+    if (byId) return byId;
+    if (UUID_RE.test(id)) return null;
+    const legacy = await lookupLegacyProfile(dbQuery, id);
+    if (legacy?.name) {
+      const named = preferAllowlistedAccount(await lookupBarbersByName(dbQuery, legacy.name));
+      if (named) return named;
+    }
+  }
+
+  if (slug) {
+    const bySlug = await lookupBarberBySlug(dbQuery, slug);
+    if (bySlug) return bySlug;
+  }
+
+  if (name) {
+    return preferAllowlistedAccount(await lookupBarbersByName(dbQuery, name));
+  }
+
+  if (!id && typeof request === "string") {
+    const token = String(request).trim();
+    if (!token) return null;
+    const byId = await lookupBarberById(dbQuery, token);
+    if (byId) return byId;
+    const bySlug = await lookupBarberBySlug(dbQuery, token);
+    if (bySlug) return bySlug;
+    return preferAllowlistedAccount(await lookupBarbersByName(dbQuery, token));
+  }
+
+  return null;
+}
+
+export async function isResolvedPublicProfessionalVisible(dbQuery, request) {
+  if (!FOUNDER_PUBLICATION_LOCK) return true;
+  const account = await resolvePublicProfessionalAccount(dbQuery, request);
+  return isPublicProfessionalVisible(account);
 }
 
 export function isPublicWebsiteSubjectVisible(kind, subjectId) {

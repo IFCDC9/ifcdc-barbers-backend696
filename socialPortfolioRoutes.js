@@ -227,7 +227,7 @@ export function createSocialPortfolioRouter() {
         reviewOffset: req.query?.offset || 0,
       });
       if (!result.ok) return res.status(404).json(result);
-      if (!isPublicProfessionalVisible({ id: result.portfolio?.id, name: result.portfolio?.name })) {
+      if (!isPublicProfessionalVisible({ id: result.portfolio?.id })) {
         return res.status(404).json({ ok: false, message: "Barber not found" });
       }
       res.set("Cache-Control", "public, max-age=60");
