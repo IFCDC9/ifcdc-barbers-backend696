@@ -38,7 +38,25 @@ export function extractPublicProfessionalId(row) {
     const raw = String(row).trim();
     return UUID_RE.test(raw) ? raw : "";
   }
-  return String(row.id ?? row.barberId ?? row.barber_id ?? "").trim();
+  const ownerId = String(row.barberId ?? row.barber_id ?? "").trim();
+  if (ownerId) return ownerId;
+  return String(row.id ?? "").trim();
+}
+
+export function extractPublicOwnerBarberId(row) {
+  if (!row || typeof row !== "object") return "";
+  return String(row.barberId ?? row.barber_id ?? "").trim();
+}
+
+export function isPublicOwnedRecordVisible(row) {
+  if (!FOUNDER_PUBLICATION_LOCK) return true;
+  return isAllowlistedPublicProfessionalId(extractPublicOwnerBarberId(row));
+}
+
+export function filterPublicOwnedRecords(rows) {
+  if (!Array.isArray(rows)) return [];
+  if (!FOUNDER_PUBLICATION_LOCK) return rows;
+  return rows.filter((row) => isPublicOwnedRecordVisible(row));
 }
 
 export function isPublicProfessionalVisible(row) {
@@ -127,10 +145,10 @@ export async function resolvePublicProfessionalAccount(dbQuery, request = {}) {
     const byId = await lookupBarberById(dbQuery, id);
     if (byId) return byId;
     if (UUID_RE.test(id)) return null;
-    const legacy = await lookupLegacyProfile(dbQuery, id);
-    if (legacy?.name) {
-      const named = preferAllowlistedAccount(await lookupBarbersByName(dbQuery, legacy.name));
-      if (named) return named;
+    if (/^\d+$/.test(id)) {
+      const legacy = await lookupLegacyProfile(dbQuery, id);
+      if (!legacy) return null;
+      return lookupBarberById(dbQuery, String(legacy.id));
     }
   }
 

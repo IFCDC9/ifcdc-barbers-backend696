@@ -4,7 +4,7 @@ The public corporate website at `https://ifcdcbarbersapp.com` is under a Founder
 
 ## Public professional directory
 
-Only the verified account `3df86e72-8999-4633-bca7-2274b57b5b4f` (`IFCDC Barbers`) is authorized to appear on public website listings. Public authorization uses that verified account ID. Legacy name, slug, and numeric profile requests are resolved to the verified account before any public style, portfolio, or website response is allowed.
+Only the verified account `3df86e72-8999-4633-bca7-2274b57b5b4f` (`IFCDC Barbers`) is authorized to appear on public website listings. Public authorization uses that verified account ID. Style and portfolio records are filtered by their owner barber ID. Legacy profiles appear publicly only when a verified ownership link ties them to that account ID.
 
 Registration, account activation, and profile updates do not publish an account. New barber records default to unpublished (`booking_hidden = true`).
 

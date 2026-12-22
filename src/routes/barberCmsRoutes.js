@@ -35,7 +35,7 @@ async function listStylesHandler(barberId, req, res) {
   const p = await getProfileById(bid)
   if (!p) return jsonErr(res, 404, "barber_not_found", "Barber not found")
   if (!hasAdminPublicationBypass(req)) {
-    const account = await resolvePublicProfessionalAccount(dbQuery, { id: String(bid), name: p.name })
+    const account = await resolvePublicProfessionalAccount(dbQuery, { id: String(bid) })
     if (!isPublicProfessionalVisible(account)) return jsonErr(res, 404, "barber_not_found", "Barber not found")
   }
   const styles = await listStylesWithImages(bid)

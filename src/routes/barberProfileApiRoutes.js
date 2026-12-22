@@ -24,7 +24,7 @@ const dbQuery = (text, params) => db.query(text, params)
 async function publicProfileVisible(req, profile) {
   if (hasAdminPublicationBypass(req)) return Boolean(profile)
   if (!profile) return false
-  const account = await resolvePublicProfessionalAccount(dbQuery, { id: String(profile.id), name: profile.name })
+  const account = await resolvePublicProfessionalAccount(dbQuery, { id: String(profile.id) })
   return isPublicProfessionalVisible(account)
 }
 

@@ -5,8 +5,10 @@ import {
   FOUNDER_PUBLICATION_LOCK,
   PUBLIC_PROFESSIONAL_ALLOWLIST,
   beautyPublicCatalogLocked,
+  filterPublicOwnedRecords,
   filterPublicProfessionalNames,
   filterPublicProfessionals,
+  isPublicOwnedRecordVisible,
   isPublicProfessionalVisible,
   isPublicWebsiteSubjectVisible,
   lockedPublicBeautyCatalog,
@@ -81,8 +83,14 @@ test("legacy name requests resolve to the verified account before public allow",
   assert.equal(byName.id, ALLOWED_ID);
   assert.equal(isPublicProfessionalVisible(byName), true);
 
+  const byNamePassedAsId = await resolvePublicProfessionalAccount(dbQuery, {
+    id: "IFCDC Barbers",
+    name: "IFCDC Barbers",
+  });
+  assert.equal(byNamePassedAsId.id, ALLOWED_ID);
+
   const byLegacyId = await resolvePublicProfessionalAccount(dbQuery, { id: "9" });
-  assert.equal(byLegacyId.id, ALLOWED_ID);
+  assert.equal(byLegacyId, null);
 
   const impersonator = await resolvePublicProfessionalAccount(async (sql) => {
     if (String(sql).includes("FROM barbers WHERE id::text")) {
@@ -91,6 +99,45 @@ test("legacy name requests resolve to the verified account before public allow",
     return { rows: [] };
   }, { id: "2a1fc7a9-cd7f-434e-9e3e-462bf76a41a4" });
   assert.equal(isPublicProfessionalVisible(impersonator), false);
+});
+
+test("legacy profiles require a verified ownership link", async () => {
+  const dbQuery = async (sql, params) => {
+    if (String(sql).includes("FROM barber_profiles")) {
+      return { rows: [{ id: params[0], name: "IFCDC Barbers" }] };
+    }
+    if (String(sql).includes("FROM barbers WHERE id::text")) {
+      if (String(params[0]) === ALLOWED_ID) return { rows: [{ id: ALLOWED_ID, name: "IFCDC Barbers" }] };
+      return { rows: [] };
+    }
+    if (String(sql).includes("FROM barbers WHERE lower(trim(name))")) {
+      return { rows: [{ id: ALLOWED_ID, name: "IFCDC Barbers" }] };
+    }
+    return { rows: [] };
+  };
+
+  assert.equal(await resolvePublicProfessionalAccount(dbQuery, { id: "9", name: "IFCDC Barbers" }), null);
+  const linked = await resolvePublicProfessionalAccount(dbQuery, { id: ALLOWED_ID });
+  assert.equal(linked.id, ALLOWED_ID);
+});
+
+test("style and portfolio records are filtered by owner barber ID", () => {
+  const styles = filterPublicOwnedRecords([
+    { id: "svc-10", barber_id: ALLOWED_ID, title: "Fade" },
+    { id: "gal-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", barber_id: ALLOWED_ID, title: "Line up" },
+    { id: ALLOWED_ID, barber_id: "2a1fc7a9-cd7f-434e-9e3e-462bf76a41a4", title: "Impersonated style id" },
+    { id: "svc-11", barber_id: "e5ed83f7-1f73-4abd-8fa8-f2da58104ebe", title: "Hidden fade" },
+  ]);
+  assert.deepEqual(styles.map((row) => row.title), ["Fade", "Line up"]);
+  assert.equal(isPublicOwnedRecordVisible({ id: "svc-10", barber_id: ALLOWED_ID }), true);
+  assert.equal(isPublicProfessionalVisible({ id: "svc-10", barber_id: ALLOWED_ID }), true);
+
+  const photos = filterPublicOwnedRecords([
+    { id: "gal-photo-1", barberId: ALLOWED_ID },
+    { id: "svc-22-e5ed83f7-1f73-4abd-8fa8-f2da58104ebe", barberId: "e5ed83f7-1f73-4abd-8fa8-f2da58104ebe" },
+  ]);
+  assert.deepEqual(photos.map((row) => row.id), ["gal-photo-1"]);
+  assert.equal(cjsPolicy.filterPublicOwnedRecords([{ id: "svc-10", barber_id: ALLOWED_ID }]).length, 1);
 });
 
 test("new business websites stay unpublished on the corporate directory", () => {

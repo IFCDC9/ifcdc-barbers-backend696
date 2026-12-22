@@ -4,7 +4,6 @@ import db from "../db/db.js"
 import { requireAdmin } from "../middleware/requireAdmin.js"
 import { uploadMemory } from "../middleware/uploadMemory.js"
 import {
-  listStylesByBarber,
   insertStylePhoto,
 } from "../services/barberStylePhotoStore.js"
 import { uploadBarberStyleImage } from "../services/storageUpload.js"
@@ -115,19 +114,11 @@ router.get("/styles", async (req, res) => {
         })
       }
     }
-    const styles = await listStylesByBarber(account.name || barber)
     res.json({
       ok: true,
       barberName: barber,
-      styles: styles.map((row) => ({
-        id: row.id,
-        styleName: row.style_name,
-        price: Number(row.price),
-        durationMinutes: row.duration_minutes,
-        imageUrl: row.image_url,
-        tags: row.tags || [],
-        createdAt: row.created_at,
-      })),
+      barberId: barberUuid,
+      styles: [],
     })
   } catch (e) {
     console.error("[barbers/styles] list error:", e)

@@ -31,7 +31,8 @@ const { MAX_STYLE_GALLERY_BATCH_UPLOAD } = requireCjs("./styleGalleryConstants.c
 const { assertPersistableImageUrl, isPlaceholderImageUrl } = requireCjs("./styleImageUrl.cjs");
 const { isUuidBarberId } = requireCjs("./barberIdentity.cjs");
 const {
-  filterPublicProfessionals,
+  filterPublicOwnedRecords,
+  isPublicOwnedRecordVisible,
   isPublicProfessionalVisible,
   resolvePublicProfessionalAccount,
 } = requireCjs("./publicPublicationPolicy.cjs");
@@ -100,7 +101,7 @@ export function createStylesRouter() {
   // Public — published bookable styles (barber_services + legacy styles table)
   router.get("/", async (_req, res) => {
     try {
-      const styles = filterPublicProfessionals(await listAllPublishedBookingStyles(dbQuery));
+      const styles = filterPublicOwnedRecords(await listAllPublishedBookingStyles(dbQuery));
       res.set("Cache-Control", "no-store");
       return res.json({ ok: true, styles });
     } catch (e) {
@@ -132,7 +133,7 @@ export function createStylesRouter() {
     if (!id) return res.status(400).json({ error: "id_required" });
     const style = await resolveBookingStyleRow(dbQuery, id);
     if (!style) return res.status(404).json({ error: "not_found" });
-    if (!isPublicProfessionalVisible({ id: style.barber_id ?? style.barberId })) {
+    if (!isPublicOwnedRecordVisible(style)) {
       return res.status(404).json({ error: "not_found" });
     }
     return res.json({ style });
