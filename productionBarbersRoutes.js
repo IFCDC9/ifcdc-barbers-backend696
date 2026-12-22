@@ -11,6 +11,7 @@ import {
   deleteProfileById,
 } from "./src/services/barberProfileStore.js";
 import { listStylesWithImages } from "./src/services/barberCmsStore.js";
+import { filterPublicProfessionals } from "./publicPublicationPolicy.js";
 
 const requireCjs = createRequire(import.meta.url);
 const { insertGalleryImage, listGalleryImageUrlsForBarber } = requireCjs("./styleGalleryStore.cjs");
@@ -201,10 +202,20 @@ export function mountProductionBarbersRoutes(app, options = {}) {
 
   router.get("/barbers", async (_req, res) => {
     try {
-      const barbers = await listPublicBarbersFromDb();
+      const barbers = filterPublicProfessionals(await listPublicBarbersFromDb());
       res.json(barbers);
     } catch (e) {
       console.error("[barbers] list:", e);
+      res.status(500).json({ error: "list_failed", message: e?.message || String(e) });
+    }
+  });
+
+  router.get("/barbers/manage", manage, async (_req, res) => {
+    try {
+      const barbers = await listPublicBarbersFromDb();
+      res.json(barbers);
+    } catch (e) {
+      console.error("[barbers] manage list:", e);
       res.status(500).json({ error: "list_failed", message: e?.message || String(e) });
     }
   });
@@ -237,8 +248,8 @@ export function mountProductionBarbersRoutes(app, options = {}) {
 
         try {
           await dbQuery(
-            `INSERT INTO barbers (name, profile_image, bio, location)
-             SELECT $1, $2, '', ''
+            `INSERT INTO barbers (name, profile_image, bio, location, booking_hidden)
+             SELECT $1, $2, '', '', true
              WHERE NOT EXISTS (SELECT 1 FROM barbers b WHERE lower(trim(b.name)) = lower(trim($1)))`,
             [name, profileImageUrl || null],
           );

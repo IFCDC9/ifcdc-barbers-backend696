@@ -20,8 +20,7 @@ export function readBeautyCatalog(payload) {
     }
     let imageUrl = '';
     if (p.imageUrl) {
-      try { const url = new URL(p.imageUrl); if (url.protocol !== 'https:' || url.username || url.password || p.imageUrl.length > 2000) throw Error(); imageUrl = url.href; }
-      catch { throw new Error('Invalid product image URL'); }
+      imageUrl = normalizeBeautyImageUrl(p.imageUrl);
     }
     seen.add(p.id);
     return {
@@ -30,6 +29,30 @@ export function readBeautyCatalog(payload) {
       pickupLocation:p.pickupLocation || '', independentBrand:p.independentBrand === true, imageUrl,
     };
   });
+}
+
+export function normalizeBeautyImageUrl(value) {
+  const imageUrl = String(value || '').trim();
+  if (!imageUrl) return '';
+  if (/^\/api\/beauty\/photos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(imageUrl)) {
+    return imageUrl.toLowerCase();
+  }
+  try {
+    const url = new URL(imageUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || imageUrl.length > 2000) throw Error();
+    return url.href;
+  } catch {
+    throw new Error('Invalid product image URL');
+  }
+}
+
+export function isBeautySandboxListing(product) {
+  const text = `${product?.name || ''} ${product?.brand || ''} ${product?.seller || ''} ${product?.pickupLocation || ''}`;
+  return /sandbox test|customer checkout test|ifcdc sandbox test|no real pickup/i.test(text);
+}
+
+export function visibleBeautyStorefrontProducts(products, { hideSandboxListings = false } = {}) {
+  return hideSandboxListings ? products.filter(product => !isBeautySandboxListing(product)) : products;
 }
 
 export function filterBeautyProducts(products, { query = '', category = 'All', fulfillment = 'all', independentOnly = false }) {

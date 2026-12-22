@@ -1,0 +1,9 @@
+{
+  "purpose": "Founder catalog intake. Empty until real inventory is supplied. Not live stock.",
+  "pricingPolicy": "buyer_fee_seller_commission_v1",
+  "buyerPlatformFeeCents": 250,
+  "sellerCommissionBps": 500,
+  "fulfillment": "pickup",
+  "sellers": [],
+  "products": []
+}

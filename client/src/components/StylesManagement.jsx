@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  getBarbers,
+  getManageBarbers,
   getStylesAll,
   createStyle,
   createStylesBatch,
@@ -70,7 +70,7 @@ export default function StylesManagement({ lockedBarberId = null, onChanged }) {
   const load = React.useCallback(async () => {
     let styleError = "";
     const [b, s] = await Promise.all([
-      getBarbers().catch(() => []),
+      getManageBarbers().catch(() => []),
       getStylesAll().catch((e) => {
         styleError = e?.message || "Could not load styles";
         return [];

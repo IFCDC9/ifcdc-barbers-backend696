@@ -11,6 +11,15 @@ import {
   getStyleBarberId,
 } from "../services/barberCmsStore.js"
 import { getProfileById } from "../services/barberProfileStore.js"
+import db from "../db/db.js"
+import { createRequire } from "node:module"
+const requireCjs = createRequire(import.meta.url)
+const {
+  hasAdminPublicationBypass,
+  isPublicProfessionalVisible,
+  resolvePublicProfessionalAccount,
+} = requireCjs("../../publicPublicationPolicy.cjs")
+const dbQuery = (text, params) => db.query(text, params)
 
 export const stylesRouter = express.Router()
 export const imagesRouter = express.Router()
@@ -18,13 +27,17 @@ export const imagesRouter = express.Router()
 const jsonErr = (res, status, code, message) =>
   res.status(status).json({ ok: false, error: code, message })
 
-async function listStylesHandler(barberId, res) {
+async function listStylesHandler(barberId, req, res) {
   const bid = Number(barberId)
   if (!Number.isFinite(bid) || bid <= 0) {
     return jsonErr(res, 400, "invalid_barber_id", "Valid barberId required")
   }
   const p = await getProfileById(bid)
   if (!p) return jsonErr(res, 404, "barber_not_found", "Barber not found")
+  if (!hasAdminPublicationBypass(req)) {
+    const account = await resolvePublicProfessionalAccount(dbQuery, { id: String(bid) })
+    if (!isPublicProfessionalVisible(account)) return jsonErr(res, 404, "barber_not_found", "Barber not found")
+  }
   const styles = await listStylesWithImages(bid)
   return res.json({ ok: true, barberId: bid, styles })
 }
@@ -32,7 +45,7 @@ async function listStylesHandler(barberId, res) {
 /** GET /api/styles/barber/:barberId — public */
 stylesRouter.get("/barber/:barberId", async (req, res) => {
   try {
-    return await listStylesHandler(req.params.barberId, res)
+    return await listStylesHandler(req.params.barberId, req, res)
   } catch (e) {
     console.error("[cms/styles] list:", e)
     return jsonErr(res, 500, "list_failed", e instanceof Error ? e.message : String(e))
@@ -46,7 +59,7 @@ stylesRouter.get("/", async (req, res, next) => {
     if (barberId == null || String(barberId).trim() === "") {
       return next("router")
     }
-    return await listStylesHandler(barberId, res)
+    return await listStylesHandler(barberId, req, res)
   } catch (e) {
     console.error("[cms/styles] list:", e)
     return jsonErr(res, 500, "list_failed", e instanceof Error ? e.message : String(e))
@@ -56,7 +69,7 @@ stylesRouter.get("/", async (req, res, next) => {
 /** GET /api/styles/:barberId — public list by barber id (same as /barber/:barberId) */
 stylesRouter.get("/:barberId(\\d+)", async (req, res) => {
   try {
-    return await listStylesHandler(req.params.barberId, res)
+    return await listStylesHandler(req.params.barberId, req, res)
   } catch (e) {
     console.error("[cms/styles] list:", e)
     return jsonErr(res, 500, "list_failed", e instanceof Error ? e.message : String(e))

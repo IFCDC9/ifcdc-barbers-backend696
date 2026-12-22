@@ -30,6 +30,12 @@ const {
 const { MAX_STYLE_GALLERY_BATCH_UPLOAD } = requireCjs("./styleGalleryConstants.cjs");
 const { assertPersistableImageUrl, isPlaceholderImageUrl } = requireCjs("./styleImageUrl.cjs");
 const { isUuidBarberId } = requireCjs("./barberIdentity.cjs");
+const {
+  filterPublicOwnedRecords,
+  isPublicOwnedRecordVisible,
+  isPublicProfessionalVisible,
+  resolvePublicProfessionalAccount,
+} = requireCjs("./publicPublicationPolicy.cjs");
 
 function normalizeCategory(raw) {
   return normalizeDiscoverCategory(raw);
@@ -95,7 +101,7 @@ export function createStylesRouter() {
   // Public — published bookable styles (barber_services + legacy styles table)
   router.get("/", async (_req, res) => {
     try {
-      const styles = await listAllPublishedBookingStyles(dbQuery);
+      const styles = filterPublicOwnedRecords(await listAllPublishedBookingStyles(dbQuery));
       res.set("Cache-Control", "no-store");
       return res.json({ ok: true, styles });
     } catch (e) {
@@ -127,6 +133,9 @@ export function createStylesRouter() {
     if (!id) return res.status(400).json({ error: "id_required" });
     const style = await resolveBookingStyleRow(dbQuery, id);
     if (!style) return res.status(404).json({ error: "not_found" });
+    if (!isPublicOwnedRecordVisible(style)) {
+      return res.status(404).json({ error: "not_found" });
+    }
     return res.json({ style });
   });
 
@@ -134,8 +143,12 @@ export function createStylesRouter() {
   router.get("/barber/:barberId", async (req, res) => {
     const barberIdRaw = String(req.params.barberId || "").trim();
     if (!barberIdRaw) return res.status(400).json({ error: "invalid_barber_id" });
+    const account = await resolvePublicProfessionalAccount(dbQuery, { id: barberIdRaw, name: barberIdRaw, slug: barberIdRaw });
+    if (!isPublicProfessionalVisible(account)) {
+      return res.status(404).json({ error: "not_found" });
+    }
 
-    const published = await listPublishedBookingStylesForBarber(dbQuery, barberIdRaw);
+    const published = await listPublishedBookingStylesForBarber(dbQuery, account.id);
     if (published.length) {
       return res.json({ ok: true, barberId: barberIdRaw, styles: published });
     }
@@ -145,13 +158,13 @@ export function createStylesRouter() {
       try {
         const cms = await listStylesWithImages(barberId);
         if (cms.length) {
-          return res.json({ ok: true, barberId, styles: cms });
+          return res.json({ ok: true, barberId: account.id, styles: cms });
         }
       } catch (e) {
         console.warn("[styles] CMS list fallback:", e?.message || e);
       }
     }
-    return res.json({ ok: true, barberId: barberIdRaw, styles: [] });
+    return res.json({ ok: true, barberId: account.id, styles: [] });
   });
 
   /** Reorder gallery photos for a barber (gal-* ids in desired display order). */
@@ -291,7 +304,11 @@ export function createStylesRouter() {
   router.get("/:barberId", async (req, res) => {
     const barberIdRaw = String(req.params.barberId || "").trim();
     if (!barberIdRaw || barberIdRaw === "by") return res.status(400).json({ error: "invalid_barber_id" });
-    const styles = await listPublishedBookingStylesForBarber(dbQuery, barberIdRaw);
+    const account = await resolvePublicProfessionalAccount(dbQuery, { id: barberIdRaw, name: barberIdRaw, slug: barberIdRaw });
+    if (!isPublicProfessionalVisible(account)) {
+      return res.status(404).json({ error: "not_found" });
+    }
+    const styles = await listPublishedBookingStylesForBarber(dbQuery, account.id);
     return res.json({ ok: true, styles });
   });
 

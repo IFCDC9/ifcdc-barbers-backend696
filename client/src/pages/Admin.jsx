@@ -9,7 +9,7 @@ import {
   getAdminStats,
   getHubSpotHqKpis,
   markBookingPaid,
-  getBarbers,
+  getManageBarbers,
   getApiDisplayLabel,
   getApiOrigin,
   mediaUrl,
@@ -404,7 +404,7 @@ function AdminDashboard() {
 
   const loadBarbers = useCallback(async () => {
     try {
-      const data = await getBarbers();
+      const data = await getManageBarbers();
       setBarbers(Array.isArray(data) ? data : []);
       setBarbersError(null);
     } catch (err) {

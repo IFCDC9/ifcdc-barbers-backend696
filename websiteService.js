@@ -1,5 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {defaultWebsite,validateWebsite,websiteAssetIds,visiblePromos} from './websiteContract.js';
+import {FOUNDER_PUBLICATION_LOCK,isPublicWebsiteSubjectVisible} from './publicPublicationPolicy.js';
+
 const denied=(message='website_access_denied',status=403)=>{const e=Error(message);e.status=status;throw e;};
 export function createWebsiteService({query,shopAccess}){
  let ready;
@@ -53,14 +55,14 @@ export function createWebsiteService({query,shopAccess}){
   async save(id,key,body){const {r}=await owned(id,key);const d=validateWebsite(body.document);await checkAssets(key,d);
    const updated=(await query('UPDATE business_websites SET draft=$3::jsonb,revision=revision+1,updated_at=now() WHERE site_key=$1 AND revision=$2 RETURNING *',[key,body.revision,JSON.stringify(d)])).rows[0];if(!updated)denied('website_changed_reload_before_saving',409);return updated;
   },
-  async publish(id,key,revision){const {u,r}=await owned(id,key);await allowed(u,r,true);if(r.suspended)denied('website_suspended');await checkAssets(key,validateWebsite(r.draft));
+  async publish(id,key,revision){const {u,r}=await owned(id,key);if(FOUNDER_PUBLICATION_LOCK&&!founder(u))denied('founder_publication_lock');await allowed(u,r,true);if(r.suspended)denied('website_suspended');await checkAssets(key,validateWebsite(r.draft));
    const updated=(await query('UPDATE business_websites SET published=draft,published_at=now(),revision=revision+1 WHERE site_key=$1 AND revision=$2 RETURNING *',[key,revision])).rows[0];if(!updated)denied('website_changed_reload_before_publishing',409);return updated;
   },
   async unpublish(id,key){await owned(id,key);await query('UPDATE business_websites SET published=NULL,revision=revision+1 WHERE site_key=$1',[key]);},
   async moderate(id,key,suspended){const u=await user(id);if(!founder(u))denied();await row(key);await query('UPDATE business_websites SET suspended=$2,revision=revision+1 WHERE site_key=$1',[key,Boolean(suspended)]);},
-  async publicSite(key){const r=await row(key);if(!r.published||!await available(r))denied('website_not_found',404);
+  async publicSite(key){const r=await row(key);if(!r.published||!await available(r)||!isPublicWebsiteSubjectVisible(r.kind,r.subject_id))denied('website_not_found',404);
    const d=validateWebsite(r.published);d.promos=visiblePromos(d);let team=[];
-   if(r.kind!=='platform')team=(await query("SELECT id,name FROM barbers WHERE "+(r.kind==='shop'?'business_id::text=$1':'id::text=$1')+" AND lower(coalesce(verification_status,'')) IN ('approved','verified') ORDER BY name",[r.subject_id])).rows.map(b=>({id:String(b.id),name:b.name}));
+   if(r.kind!=='platform')team=(await query("SELECT id,name FROM barbers WHERE "+(r.kind==='shop'?'business_id::text=$1':'id::text=$1')+" AND lower(coalesce(verification_status,'')) IN ('approved','verified') ORDER BY name",[r.subject_id])).rows.map(b=>({id:String(b.id),name:b.name})).filter(b=>isPublicWebsiteSubjectVisible('barber',b.id));
    let services=[];
    if(team.length)services=(await query('SELECT barber_id,name,price,duration_minutes FROM barber_services WHERE barber_id::text=ANY($1::text[]) AND is_active=true ORDER BY name',[team.map(b=>b.id)])).rows.map(s=>({barberId:String(s.barber_id),name:s.name,price:Number(s.price),minutes:s.duration_minutes}));
    return {key:r.site_key,kind:r.kind,document:d,team,services,media:(await media(key)).filter(m=>websiteAssetIds(d).includes(String(m.id)))};

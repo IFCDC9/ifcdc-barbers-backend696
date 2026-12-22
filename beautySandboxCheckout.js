@@ -4,18 +4,30 @@ import { randomUUID } from 'node:crypto';
 import { basketFingerprint } from './beautyOrderDrafts.js';
 import { quoteBeautyOrder } from './beautyOrderService.js';
 import { sandboxPurchaseUnits,verifySandboxOrder,safeSandboxApprovalLink } from './beautySandboxPaymentContract.js';
+import {assertBeautyCheckout,beautyTaxQuote} from './beautyCheckoutGate.js';
 export function assertSandboxCheckout(provider,env=process.env){
   if(env.BEAUTY_SANDBOX_CHECKOUT_ENABLED!=='1'||!provider.config.configured||provider.config.environment!=='sandbox')throw Error('sandbox_checkout_disabled');
 }
-const REFUND_VIEW_COLUMNS=`o.*,
+export const REFUND_VIEW_COLUMNS=`o.*,
  (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'retainedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS retained_platform_fee_cents,
  (SELECT CASE WHEN count(*)>0 AND bool_and(r.status='completed') AND bool_and(COALESCE((r.result->>'feeReconciled')::boolean,false)) THEN SUM((r.result->>'returnedPlatformFeeCents')::int) END FROM beauty_sandbox_refunds r WHERE r.order_id=o.id) AS returned_platform_fee_cents,
- (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.result->>'issue' IS NOT NULL AND COALESCE((r.result->>'feeReconciled')::boolean,false)=false LIMIT 1) AS refund_issue`;
+ (SELECT r.result->>'issue' FROM beauty_sandbox_refunds r WHERE r.order_id=o.id AND r.result->>'issue' IS NOT NULL AND COALESCE((r.result->>'feeReconciled')::boolean,false)=false LIMIT 1) AS refund_issue,
+ (SELECT COALESCE(json_agg(json_build_object('sellerId',c.seller_id,'grossSalesCents',(c.details->>'grossSalesCents')::int,'platformFeeCents',(c.details->>'platformFeeCents')::int,'buyerPlatformFeeCents',(c.details->>'buyerPlatformFeeCents')::int,'sellerCommissionCents',(c.details->>'sellerCommissionCents')::int,'processingFeeCents',(c.details->>'processingFeeCents')::int,'netCents',(c.details->>'netCents')::int)),'[]'::json) FROM beauty_sandbox_captures c WHERE c.order_id=o.id) AS settlement`;
+export async function loadSandboxOrderView(db,id){
+  const r=await db.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE o.id=$1::uuid`,[id]);
+  if(!r.rows[0])throw Error('sandbox_order_not_found');
+  return r.rows[0];
+}
 export function publicSandboxOrder(row){
   const terms=row.quote?beautyRefundTerms(row.quote):{};
   const fees=reconciledFeeAmounts(row);
-  return {...terms,...fees,id:row.id,status:row.status,quote:row.quote,expiresAt:row.expires_at,createdAt:row.created_at,refundStatus:row.refund_status || 'none',refundIssue:PUBLIC_REFUND_ISSUES.has(row.refund_issue)?row.refund_issue:null,fulfillmentStatus:row.fulfillment_status || 'processing',paymentReview:row.payment_review === true,inventoryRestocked:row.inventory_restocked === true,merchandiseReturned:row.merchandise_returned === true,
-    approvalUrl:row.status==='paypal_created'?row.approval_url:null,sandbox:true};
+  const captures=Array.isArray(row.settlement)?row.settlement:[];
+  const settlement=(row.quote?.sellerAllocations||[]).map(a=>{
+    const cap=captures.find(c=>c.sellerId===a.sellerId)||{};
+    return {sellerId:a.sellerId,grossSalesCents:a.grossCents,commissionCents:a.commissionCents,buyerPlatformFeeCents:a.buyerPlatformFeeCents??0,processingFeeCents:Number.isInteger(cap.processingFeeCents)?cap.processingFeeCents:null,netBeforeProcessingCents:a.netBeforeProcessingCents,netCents:Number.isInteger(cap.netCents)?cap.netCents:null};
+  });
+  return {...terms,...fees,id:row.id,status:row.status,quote:row.quote,settlement,expiresAt:row.expires_at,createdAt:row.created_at,refundStatus:row.refund_status || 'none',refundIssue:PUBLIC_REFUND_ISSUES.has(row.refund_issue)?row.refund_issue:null,fulfillmentStatus:row.fulfillment_status || 'processing',paymentReview:row.payment_review === true,inventoryRestocked:row.inventory_restocked === true,merchandiseReturned:row.merchandise_returned === true,
+    approvalUrl:row.status==='paypal_created'?row.approval_url:null,sandbox:row.quote?.sandbox!==false};
 }
 function orderMerchantId(row){
   return row.bindings?.length === 1 && row.bindings[0].sellerScopedOrder === true
@@ -25,7 +37,7 @@ function orderMerchantId(row){
 
 export function createSandboxCheckout({pool,provider,env=process.env,customerReturn=false,maxActiveOrders=null}){
   const scope=[provider.config.clientId,provider.config.partnerId];
-  const assertEnabled=()=>assertSandboxCheckout(provider,env);
+  const assertEnabled=()=>assertBeautyCheckout(provider,env);
   async function tx(fn){
     const client=await pool.connect();
     try{await client.query('BEGIN');const result=await fn(client);await client.query('COMMIT');return result;}
@@ -37,7 +49,7 @@ export function createSandboxCheckout({pool,provider,env=process.env,customerRet
     if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0];
   }
   async function eligible(c,sellerId,expectedMerchant){
-    const r=await c.query("SELECT * FROM beauty_seller_payment_accounts WHERE seller_id=$1 AND environment='sandbox' AND partner_client_id=$2 AND partner_id=$3",[sellerId,...scope]);
+    const r=await c.query("SELECT * FROM beauty_seller_payment_accounts WHERE seller_id=$1 AND environment=$4 AND partner_client_id=$2 AND partner_id=$3",[sellerId,...scope,provider.config.environment]);
     const row=r.rows[0];if(!row)throw Error('seller_not_authorized');
     const s=await provider.verify(row.tracking_id);
     if(s?.status!=='account_authorized'||s.merchantId!==row.merchant_id||(expectedMerchant&&s.merchantId!==expectedMerchant))throw Error('seller_not_authorized');
@@ -84,17 +96,22 @@ export function createSandboxCheckout({pool,provider,env=process.env,customerRet
         const bindings=[];
         for(const a of quote.sellerAllocations)bindings.push({sellerId:a.sellerId,merchantId:await eligible(c,a.sellerId)});
         if (bindings.length === 1) bindings[0].sellerScopedOrder = true;
-        quote.sandbox=true;quote.fulfillment='pickup';quote.taxCents=0;quote.shippingCents=0;quote.taxTreatment='simulated_zero_tax_sandbox_only';
+        const ready=assertEnabled();
+        const tax=beautyTaxQuote(quote.subtotalCents,env,ready.mode,{buyerFeeCents:ready.mode==='live'?quote.platformFeeCents:0});
+        quote.sandbox=ready.mode!=='live';quote.fulfillment='pickup';quote.taxCents=tax.taxCents;quote.shippingCents=tax.shippingCents;quote.taxTreatment=tax.taxTreatment;
+        quote.taxRate=tax.taxRate||null;quote.taxMilliPercent=Number.isSafeInteger(tax.taxMilliPercent)?tax.taxMilliPercent:0;
+        quote.taxOnProductsCents=Number.isSafeInteger(tax.taxOnProductsCents)?tax.taxOnProductsCents:0;
+        quote.taxOnBuyerFeeCents=Number.isSafeInteger(tax.taxOnBuyerFeeCents)?tax.taxOnBuyerFeeCents:0;
         for(const line of quote.lines){const p=source.get(line.productId);line.pickupLocation=p.pickupLocation;p.stock-=line.quantity;}
         const r=await c.query(`INSERT INTO beauty_sandbox_orders(id,buyer_id,request_key,basket_hash,partner_client_id,partner_id,quote,bindings)
           VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7::jsonb,$8::jsonb) RETURNING *`,[randomUUID(),buyer,key,hash,...scope,JSON.stringify(quote),JSON.stringify(bindings)]);
         await saveCatalog(c,cat);await event(c,r.rows[0].id,'stock_reserved');return r.rows[0];
       });
     },
-    async list(buyer){assertEnabled();const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE buyer_id=$1::uuid AND partner_client_id=$2 AND partner_id=$3 ORDER BY created_at DESC LIMIT 20`,[buyer,...scope]);return r.rows;},
-    async read(buyer,id){assertEnabled();const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE id=$1::uuid AND buyer_id=$2::uuid AND partner_client_id=$3 AND partner_id=$4`,[id,buyer,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0];},
-    async listForFounder(){assertEnabled();return (await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE partner_client_id=$1 AND partner_id=$2 ORDER BY created_at DESC LIMIT 100`,scope)).rows;},
-    async ownerForFounder(id){assertEnabled();const r=await pool.query('SELECT buyer_id FROM beauty_sandbox_orders WHERE id=$1::uuid AND partner_client_id=$2 AND partner_id=$3',[id,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0].buyer_id;},
+    async list(buyer,{readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)return [];const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE buyer_id=$1::uuid AND partner_client_id=$2 AND partner_id=$3 ORDER BY created_at DESC LIMIT 20`,[buyer,...scope]);return r.rows;},
+    async read(buyer,id,{readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)throw Error('sandbox_order_not_found');const r=await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE id=$1::uuid AND buyer_id=$2::uuid AND partner_client_id=$3 AND partner_id=$4`,[id,buyer,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0];},
+    async listForFounder({readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)return [];return (await pool.query(`SELECT ${REFUND_VIEW_COLUMNS} FROM beauty_sandbox_orders o WHERE partner_client_id=$1 AND partner_id=$2 ORDER BY created_at DESC LIMIT 100`,scope)).rows;},
+    async ownerForFounder(id,{readable=false}={}){if(!readable)assertEnabled();if(!provider.config.configured)throw Error('sandbox_order_not_found');const r=await pool.query('SELECT buyer_id FROM beauty_sandbox_orders WHERE id=$1::uuid AND partner_client_id=$2 AND partner_id=$3',[id,...scope]);if(!r.rows[0])throw Error('sandbox_order_not_found');return r.rows[0].buyer_id;},
     async prepare(buyer,id){
       assertEnabled();return tx(async c=>{
         const row=await lock(c,buyer,id);
@@ -106,7 +123,7 @@ export function createSandboxCheckout({pool,provider,env=process.env,customerRet
           application_context:{brand_name:'IFCDC Sandbox Test',user_action:'PAY_NOW',shipping_preference:'NO_SHIPPING',return_url:'https://ifcdcbarbersapp.com'+(customerReturn?'/beauty-supply':'/admin/beauty-supply')+'?beautySandbox=return',cancel_url:'https://ifcdcbarbersapp.com'+(customerReturn?'/beauty-supply':'/admin/beauty-supply')+'?beautySandbox=cancel'}}});
         if(typeof remote?.id!=='string'||!/^[A-Z0-9]{5,40}$/.test(remote.id))throw Error('invalid_paypal_order');
         verifySandboxOrder(remote,{...row,paypal_order_id:remote.id},provider.config.partnerId);
-        const url=safeSandboxApprovalLink(remote);
+        const url=safeSandboxApprovalLink(remote,provider.config.environment);
         const r=await c.query("UPDATE beauty_sandbox_orders SET paypal_order_id=$2,approval_url=$3,status='paypal_created' WHERE id=$1::uuid RETURNING *",[row.id,remote.id,url]);
         await event(c,row.id,'paypal_order_created');return r.rows[0];
       });

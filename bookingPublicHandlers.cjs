@@ -3,6 +3,11 @@
  */
 const { fetchPublicBarberServices, stripQuotes } = require("./bookingServicesCatalog.cjs");
 const { bookableBarberWhereSql } = require("./barberBookingPolicy.cjs");
+const {
+  filterPublicProfessionals,
+  isPublicProfessionalVisible,
+  resolvePublicProfessionalAccount,
+} = require("./publicPublicationPolicy.cjs");
 
 async function resolveBarberRowByName(dbQuery, barberName) {
   const br = await dbQuery(
@@ -32,7 +37,15 @@ async function handlePublicBarberServicesGet(req, res, dbQuery) {
     });
   }
 
-  const result = await fetchPublicBarberServices(dbQuery, { barberIdRaw, barberName });
+  const account = await resolvePublicProfessionalAccount(dbQuery, {
+    id: barberIdRaw,
+    name: barberName,
+  });
+  if (!isPublicProfessionalVisible(account)) {
+    return res.status(404).json({ error: "not_found", message: "Barber not found" });
+  }
+
+  const result = await fetchPublicBarberServices(dbQuery, { barberIdRaw: account.id, barberName: account.name });
   if (result.error === "barber_not_found") {
     return res.status(404).json({ error: "not_found", message: "Barber not found" });
   }
@@ -151,7 +164,7 @@ async function handlePublicBarbersListGet(req, res, dbQuery) {
     throw e;
   }
 
-  const barbers = rows.map((row) => ({
+  const barbers = filterPublicProfessionals(rows.map((row) => ({
     id: row.id,
     name: row.name,
     photo: row.photo || "",
@@ -159,7 +172,7 @@ async function handlePublicBarbersListGet(req, res, dbQuery) {
     providerType: row.provider_type || "barber",
     businessId: row.business_id != null ? Number(row.business_id) || row.business_id : null,
     active: true,
-  }));
+  })));
 
   console.log("[app-bookings/barbers]", {
     channel,

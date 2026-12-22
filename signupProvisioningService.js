@@ -128,14 +128,14 @@ async function createBarberRowForUser({
     barberIns =
       barbersIdType === "uuid"
         ? await dbQuery(
-            `INSERT INTO barbers (id, name, shop_name, business_id, user_id, phone, location, verification_status, provider_type)
-             VALUES (gen_random_uuid(), $1, $2, $3, $4::uuid, $5, $6, $7, $8)
+            `INSERT INTO barbers (id, name, shop_name, business_id, user_id, phone, location, verification_status, provider_type, booking_hidden)
+             VALUES (gen_random_uuid(), $1, $2, $3, $4::uuid, $5, $6, $7, $8, true)
              RETURNING id`,
             [displayName, shop, businessId, userId, phoneVal, locationJson, verificationStatus, provider],
           )
         : await dbQuery(
-            `INSERT INTO barbers (name, shop_name, business_id, user_id, phone, location, verification_status, provider_type)
-             VALUES ($1, $2, $3, $4::uuid, $5, $6, $7, $8)
+            `INSERT INTO barbers (name, shop_name, business_id, user_id, phone, location, verification_status, provider_type, booking_hidden)
+             VALUES ($1, $2, $3, $4::uuid, $5, $6, $7, $8, true)
              RETURNING id`,
             [displayName, shop, businessId, userId, phoneVal, locationJson, verificationStatus, provider],
           );

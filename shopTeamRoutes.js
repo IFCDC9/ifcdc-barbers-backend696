@@ -143,8 +143,8 @@ export function mountShopTeamRoutes(app) {
       if (!userId) throw new Error("user_insert_failed");
 
       const insBarber = await dbQuery(
-        `INSERT INTO barbers (name, business_id, user_id, shop_name)
-         VALUES ($1, $2::bigint, $3::uuid, $1)
+        `INSERT INTO barbers (name, business_id, user_id, shop_name, booking_hidden)
+         VALUES ($1, $2::bigint, $3::uuid, $1, true)
          RETURNING id`,
         [name, businessId, userId],
       );

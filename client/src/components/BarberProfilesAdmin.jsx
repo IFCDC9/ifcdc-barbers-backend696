@@ -31,7 +31,7 @@ export default function BarberProfilesAdmin({ hasAdminKey }) {
   const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const j = await apiGet("/api/barbers/profiles");
+      const j = await apiGet("/api/barbers/profiles", { headers: adminHeaders() });
       const list = Array.isArray(j?.profiles) ? j.profiles : [];
       setProfiles(list);
       return list;

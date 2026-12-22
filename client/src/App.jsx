@@ -2,6 +2,8 @@ import { BusinessWebsite, BusinessDirectory } from './websites/WebsitePages.jsx'
 import WebsiteStudio from './websites/WebsiteStudio.jsx';
 import './websites/websites.css';
 import BeautyManage from "./pages/BeautyManage.jsx";
+import BeautySellerApply from "./pages/BeautySellerApply.jsx";
+import BeautySellerDesk from "./pages/BeautySellerDesk.jsx";
 import BeautySupply from "./pages/BeautySupply.jsx";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import DocumentSeo from "./components/DocumentSeo.jsx";
@@ -121,6 +123,8 @@ function AppShell() {
           <Route element={<MainLayout />}>
             <Route path="/" element={<Home />} />
             <Route path="/beauty-supply" element={<BeautySupply />} />
+            <Route path="/beauty-supply/sell" element={<BeautySellerApply />} />
+            <Route path="/beauty-supply/seller" element={<BeautySellerDesk />} />
             <Route path="/admin/beauty-supply" element={<RequireRole roles={["admin", "super_admin"]}><BeautyManage /></RequireRole>} />
             <Route path="/barbers" element={<Navigate to="/booking" replace />} />
             <Route path="/styles" element={<StylesBrowse />} />

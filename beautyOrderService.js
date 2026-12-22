@@ -36,6 +36,6 @@ export function quoteBeautyOrder(catalog, items) {
     ? (a.sellerId < b.sellerId ? -1 : a.sellerId > b.sellerId ? 1 : 0)
     : a.remainder > b.remainder ? -1 : 1);
   for (const a of ranked) { if (!remaining) break; a.commissionCents++; remaining--; }
-  const sellerAllocations = allocations.map(({remainder,...a})=>({...a,netBeforeProcessingCents:a.grossCents-a.commissionCents}));
+  const sellerAllocations = allocations.map(({remainder,...a},i)=>({...a,buyerPlatformFeeCents:i===0?totals.platformFeeCents:0,netBeforeProcessingCents:a.grossCents-a.commissionCents}));
   return { currency:'USD', lines, ...totals, sellerAllocations, checkoutEnabled:false };
 }

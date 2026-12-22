@@ -112,7 +112,7 @@ async function ensureBarberRowForServices(dbQuery, name, profileImage = "") {
   );
   if (existing.rows?.[0]) return existing.rows[0];
   const ins = await dbQuery(
-    `INSERT INTO barbers (name, profile_image, bio, location) VALUES ($1, $2, '', '') RETURNING id, name, business_id`,
+    `INSERT INTO barbers (name, profile_image, bio, location, booking_hidden) VALUES ($1, $2, '', '', true) RETURNING id, name, business_id`,
     [nameRaw, profileImage || ""],
   );
   return ins.rows?.[0] || null;

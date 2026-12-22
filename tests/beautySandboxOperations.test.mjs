@@ -24,6 +24,10 @@ test('webhooks require PayPal SUCCESS verification with the configured webhook i
  await assert.rejects(verifySandboxWebhook({...provider,request:async()=>({verification_status:'FAILURE'})},{BEAUTY_PAYPAL_WEBHOOK_ID:'WEBHOOK1'},headers,event),/invalid_webhook_signature/);
  await assert.rejects(verifySandboxWebhook(provider,{},headers,event),/not_configured/);
  await assert.rejects(verifySandboxWebhook(provider,{BEAUTY_PAYPAL_WEBHOOK_ID:'WEBHOOK1'},{...headers,'paypal-cert-url':'https://evil.example/cert'},event),/invalid_webhook/);
+ const liveProvider={config:{configured:true,environment:'live'},request:async()=>({verification_status:'SUCCESS'})};
+ const liveHeaders={...headers,'paypal-cert-url':'https://api.paypal.com/v1/notifications/certs/CERT'};
+ await verifySandboxWebhook(liveProvider,{BEAUTY_PAYPAL_WEBHOOK_ID:'WEBHOOK-LIVE'},liveHeaders,event);
+ await assert.rejects(verifySandboxWebhook(liveProvider,{BEAUTY_LIVE_CHECKOUT_ENABLED:'1'},liveHeaders,event),/not_configured/);
 });
 test('webhook summaries retain identifiers, not customer PII',()=>{
  const s=sandboxWebhookSummary({...event,resource:{...event.resource,payer:{email_address:'private@example.com'},links:[{rel:'up',href:'https://api-m.sandbox.paypal.com/v2/payments/captures/CAPTURE1'}]}});

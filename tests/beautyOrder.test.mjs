@@ -17,24 +17,24 @@ test('draft or suspended seller products cannot be quoted',()=>{
  c.sellers[0].status='approved';c.products[0].status='draft';assert.throws(()=>quoteBeautyOrder(c,[{productId:'one',quantity:1}]));
 });
 test('unsafe money totals are rejected',()=>assert.throws(()=>beautyBagTotals(Number.MAX_SAFE_INTEGER,1)));
-test('flat buyer fee balances a $100 order with no seller commission',()=>{
+test('buyer fee and 5% commission balance a $100 order',()=>{
  const c=structuredClone(catalog);c.products[0].priceCents=10000;
  const q=quoteBeautyOrder(c,[{productId:'one',quantity:1,commissionCents:0,sellerId:'fake'}]);
- assert.equal(q.commissionPayer,'none');assert.equal(q.commissionCents,0);
- assert.equal(q.totalBeforeTaxShippingCents,10250);assert.equal(q.sellerNetCents,10000);
- assert.equal(q.platformRevenueCents,250);
- assert.deepEqual(q.sellerAllocations,[{sellerId:'a',grossCents:10000,commissionCents:0,netBeforeProcessingCents:10000}]);
+ assert.equal(q.commissionPayer,'seller');assert.equal(q.commissionCents,500);
+ assert.equal(q.totalBeforeTaxShippingCents,10250);assert.equal(q.sellerNetCents,9500);
+ assert.equal(q.platformRevenueCents,750);assert.equal(q.buyerPlatformFeeCents,250);
+ assert.deepEqual(q.sellerAllocations,[{sellerId:'a',grossCents:10000,commissionCents:500,buyerPlatformFeeCents:250,netBeforeProcessingCents:9500}]);
 });
-test('multiple sellers have zero commission, independent of basket order',()=>{
+test('multiple sellers split 5% commission independently of basket order',()=>{
  const c=structuredClone(catalog);c.products.forEach(p=>p.priceCents=25);
  const items=[{productId:'one',quantity:1},{productId:'two',quantity:1}];
  const q=quoteBeautyOrder(c,items), reversed=quoteBeautyOrder(c,[...items].reverse());
- assert.equal(q.platformFeeCents,250);assert.equal(q.commissionCents,0);
+ assert.equal(q.platformFeeCents,250);assert.equal(q.commissionCents,3);
  assert.equal(q.sellerAllocations.length,2);
  assert.deepEqual(q.sellerAllocations,reversed.sellerAllocations);
- assert.equal(q.sellerAllocations.reduce((n,a)=>n+a.commissionCents,0),0);
+ assert.equal(q.sellerAllocations.reduce((n,a)=>n+a.commissionCents,0),3);
  assert.equal(q.sellerAllocations.reduce((n,a)=>n+a.netBeforeProcessingCents,0)+q.platformRevenueCents,q.totalBeforeTaxShippingCents);
- assert.equal(q.sellerAllocations[0].commissionCents,0);
+ assert.equal(q.sellerAllocations[0].buyerPlatformFeeCents,250);assert.equal(q.sellerAllocations[1].buyerPlatformFeeCents,0);
 });
 test('low-priced products never produce negative seller proceeds',()=>{
  const c=structuredClone(catalog);c.products.forEach(p=>p.priceCents=1);
