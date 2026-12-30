@@ -224,6 +224,16 @@ async function deliverTransactionalEmail(input = {}) {
     return { success: false, uncertain: true, fallbackUsed: false, error: "postmark_uncertain", provider: "postmark" };
   }
 
+  if (input.allowResendFallback === false) {
+    await ledger.mark(idempotencyKey, "failed", { provider: postmark.configured === true ? "postmark" : null });
+    return {
+      success: false,
+      error: postmark.configured === true ? (postmark.error || "postmark_rejected") : "postmark_not_configured",
+      fallbackUsed: false,
+      provider: postmark.configured === true ? "postmark" : null,
+    };
+  }
+
   const sendResend = input.sendResend || defaultSendResend;
   const resend = await sendResend({ to, subject, html, text, from, templateId: gate.templateId, label });
   if (resend?.success) {

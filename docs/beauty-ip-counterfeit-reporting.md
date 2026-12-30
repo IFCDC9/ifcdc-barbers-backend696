@@ -1,5 +1,7 @@
 # Beauty Supply intellectual property and counterfeit reporting
 
+Prepared by IFCDC.
+
 Prepared for Founder authorization. This packet does not deploy production, enable live checkout, merge PR #42, modify IFCDC.org, or change PayPal, commission, refund, or checkout configuration.
 
 PayPal Connected Path reference: `006PX00000kPaU2YAK`.
@@ -54,6 +56,14 @@ Rollback:
 
 Do not merge PR #42 as part of this packet.
 
+## Postmark notice correction
+
+Beauty IP complaint notices use the existing Postmark transactional path, `POSTMARK_SERVER_TOKEN`, and the verified `MAIL_FROM` sender. This workflow does not call Resend and does not use Resend fallback.
+
+The existing production test complaint `IP-20261230-79A59367` stays in place. After the corrected API is deployed, a Super Admin retries that same case through `POST /api/beauty/admin/ip/complaints/IP-20261230-79A59367/retry-notify`. Retry does not create a second complaint. A case already marked `notified` is not sent again. Delivery claims use `beauty-ip-notify:<caseRef>`.
+
+Do not rotate credentials, purchase services, or change PayPal, commission, refund, or checkout configuration as part of this correction.
+
 ## Immediate post-deploy verification
 
 1. `GET /api/beauty/ip/policy` returns `dmcaAgentRegistered: false` and `safeHarborClaimed: false`.
@@ -61,6 +71,7 @@ Do not merge PR #42 as part of this packet.
 3. `https://ifcdcbarbersapp.com/beauty-supply` still shows Coming Soon and the public report link.
 4. Submit one Founder-authorized test complaint from `/beauty-supply/report-ip` without signing in. Record the case reference.
 5. Confirm `service@ifcdc.org` received the notice for that case reference.
+5a. After the Postmark correction is live, retry `IP-20261230-79A59367` once and confirm `service@ifcdc.org` received that existing case. Do not submit a second production complaint.
 6. Confirm an unauthenticated visit to `/admin/beauty-supply/ip-compliance` redirects to login, and unauthenticated `GET /api/beauty/admin/ip/complaints` returns 401.
 7. Founder signs in and opens the case on the Super Admin dashboard. Do not remove a live listing or suspend a seller unless a real infringing listing exists.
 8. Reconfirm live checkout remains closed.

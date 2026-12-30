@@ -1,3 +1,7 @@
+/**
+ * Beauty Supply IP reporting routes.
+ * Prepared by IFCDC.
+ */
 import express from 'express';
 import { dbQuery, beautyDbQuery } from './db.js';
 import { resolveAuthPayload } from './authRoutes.js';
@@ -34,6 +38,7 @@ export function createBeautyIpReportingRouter({
   resolveToken = resolveAuthPayload,
   isFounder = isJwtGlobalSuperScope,
   sendEmail,
+  notifyComplaint,
   store,
   catalogStore,
   limiter = createBeautyIpRateLimiter(),
@@ -63,8 +68,16 @@ export function createBeautyIpReportingRouter({
   }
 
   async function notify(complaint) {
-    const subject = `Beauty IP complaint ${complaint.caseRef} · ${complaint.auraCategory}`;
-    const text = [
+    if (typeof notifyComplaint === 'function') {
+      try {
+        const result = await notifyComplaint(complaint);
+        return result?.notifyStatus || 'notify_failed';
+      } catch {
+        return 'notify_failed';
+      }
+    }
+    if (typeof sendEmail !== 'function') return 'notify_unavailable';
+    const notice = [
       `Case ${complaint.caseRef}`,
       `Type: ${complaint.complaintType}`,
       `AURA category: ${complaint.auraCategory} (${complaint.auraConfidence})`,
@@ -76,13 +89,40 @@ export function createBeautyIpReportingRouter({
       'AURA categorized this complaint and notified the Founder. Enforcement remains with an authorized human administrator.',
       'Reporter contact is stored on the compliance dashboard and is omitted from this notice body.',
     ].join('\n');
-    if (typeof sendEmail !== 'function') return 'notify_unavailable';
     try {
-      const result = await sendEmail({ to: BEAUTY_IP_NOTIFY_EMAIL, subject, text, html: `<pre>${text.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</pre>` });
+      const result = await sendEmail({
+        to: BEAUTY_IP_NOTIFY_EMAIL,
+        subject: `IFCDC Beauty IP complaint ${complaint.caseRef}`,
+        text: notice,
+        html: `<pre>${notice.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</pre>`,
+      });
       return result?.error ? 'notify_failed' : 'notified';
     } catch {
       return 'notify_failed';
     }
+  }
+
+  async function retryNotify(complaint, actorId) {
+    if (complaint.notifyStatus === 'notified') {
+      await complaints.addAudit({
+        caseRef: complaint.caseRef,
+        actorId,
+        action: 'notify_duplicate_prevented',
+        reason: 'Notice already delivered. Duplicate send blocked.',
+        detail: { notifyStatus: 'notified', enforcement: 'human_admin_required' },
+      });
+      return { complaint, duplicate: true, skipped: true };
+    }
+    const notifyStatus = await notify(complaint);
+    const saved = await complaints.update(complaint.caseRef, { notifyStatus });
+    await complaints.addAudit({
+      caseRef: complaint.caseRef,
+      actorId,
+      action: 'notify_retried',
+      reason: 'Retried the existing complaint notice without creating a new case.',
+      detail: { notifyStatus, enforcement: 'human_admin_required' },
+    });
+    return { complaint: saved, duplicate: false, skipped: false };
   }
 
   router.use('/api/beauty/ip', (_req, res, next) => {
@@ -173,6 +213,27 @@ export function createBeautyIpReportingRouter({
       const complaint = await complaints.get(req.params.caseRef);
       if (!complaint) return res.status(404).json({ error: 'complaint_missing' });
       res.json({ complaint: adminBeautyIpComplaint(complaint), audit: await complaints.listAudit(req.params.caseRef) });
+    } catch {
+      res.status(503).json({ error: 'complaint_unavailable' });
+    }
+  });
+
+  router.post('/api/beauty/admin/ip/complaints/:caseRef/retry-notify', express.json({ limit: '2kb' }), async (req, res) => {
+    if (!isBeautyIpCaseRef(req.params.caseRef)) return res.status(404).json({ error: 'complaint_missing' });
+    try {
+      await complaints.ensure();
+      const current = await complaints.get(req.params.caseRef);
+      if (!current) return res.status(404).json({ error: 'complaint_missing' });
+      const result = await retryNotify(current, req.beautyActorId);
+      const retained = await complaints.listAudit(req.params.caseRef);
+      if (!retained.some((entry) => entry.action === 'notify_retried' || entry.action === 'notify_duplicate_prevented')) {
+        return res.status(503).json({ error: 'audit_unavailable' });
+      }
+      res.json({
+        complaint: adminBeautyIpComplaint(result.complaint),
+        duplicate: result.duplicate === true,
+        skipped: result.skipped === true,
+      });
     } catch {
       res.status(503).json({ error: 'complaint_unavailable' });
     }

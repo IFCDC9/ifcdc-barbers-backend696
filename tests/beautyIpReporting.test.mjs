@@ -111,6 +111,7 @@ test('public complaint workflow issues a case reference, notifies service@, and 
     assert.equal('reporterEmail' in receipt, false);
     assert.equal(notices.length, 1);
     assert.equal(notices[0].to, 'service@ifcdc.org');
+    assert.match(notices[0].subject, /IFCDC Beauty IP complaint/);
     assert.match(notices[0].text, /Enforcement remains with an authorized human administrator/);
     assert.equal(notices[0].text.includes('alex@example.com'), false);
 
@@ -217,6 +218,68 @@ test('enforcement does not proceed when the audit record cannot be retained', as
     });
     assert.equal(removed.status, 503);
     assert.equal(catalog.products[0].status, 'published');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('retry notify keeps the existing case and blocks a duplicate send after delivery', async () => {
+  const store = createMemoryBeautyIpStore();
+  const notices = [];
+  const app = express();
+  app.use(createBeautyIpReportingRouter({
+    query: async (sql) => {
+      if (String(sql).includes('FROM app_users')) return { rows: [{ role: 'super_admin', account_status: 'active' }] };
+      return { rows: [] };
+    },
+    resolveToken: (token) => token === 'founder' ? { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', isSuperAdmin: true } : null,
+    isFounder: (user) => user?.isSuperAdmin === true,
+    notifyComplaint: async (complaint) => {
+      notices.push(complaint.caseRef);
+      return { notifyStatus: notices.length === 1 ? 'notify_failed' : 'notified', provider: 'postmark' };
+    },
+    store,
+  }));
+  const server = await new Promise((resolve) => {
+    const started = app.listen(0, '127.0.0.1', () => resolve(started));
+  });
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const created = await fetch(`${url}/api/beauty/ip/complaints`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(validComplaint),
+    });
+    const receipt = await created.json();
+    assert.equal(store.complaints.length, 1);
+    assert.equal(store.complaints[0].notifyStatus, 'notify_failed');
+
+    const retried = await fetch(`${url}/api/beauty/admin/ip/complaints/${receipt.caseRef}/retry-notify`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer founder', 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(retried.status, 200);
+    const retryBody = await retried.json();
+    assert.equal(retryBody.complaint.caseRef, receipt.caseRef);
+    assert.equal(retryBody.complaint.notifyStatus, 'notified');
+    assert.equal(store.complaints.length, 1);
+    assert.equal(notices.length, 2);
+
+    const duplicate = await fetch(`${url}/api/beauty/admin/ip/complaints/${receipt.caseRef}/retry-notify`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer founder', 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(duplicate.status, 200);
+    const duplicateBody = await duplicate.json();
+    assert.equal(duplicateBody.skipped, true);
+    assert.equal(store.complaints.length, 1);
+    assert.equal(notices.length, 2);
+    const audit = await store.listAudit(receipt.caseRef);
+    assert.ok(audit.some((entry) => entry.action === 'notify_retried'));
+    assert.ok(audit.some((entry) => entry.action === 'notify_duplicate_prevented'));
+    assert.equal((await fetch(`${url}/api/beauty/admin/ip/complaints/${receipt.caseRef}/retry-notify`, { method: 'POST' })).status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

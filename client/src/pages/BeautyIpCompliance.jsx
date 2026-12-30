@@ -45,6 +45,22 @@ export default function BeautyIpCompliance() {
     }
   }
 
+  async function retryNotify() {
+    if (!selected) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiPost(`/api/beauty/admin/ip/complaints/${encodeURIComponent(selected.caseRef)}/retry-notify`, {}, getBearerAuthHeaders());
+      await openCase(selected.caseRef);
+      await load();
+      setMessage(result.skipped ? 'Notice already delivered. Duplicate send blocked.' : 'Notice retry recorded.');
+    } catch {
+      setError('Notice retry failed. The existing case was kept.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function review(status) {
     if (!selected) return;
     setBusy(true);
@@ -121,6 +137,9 @@ export default function BeautyIpCompliance() {
           <p>{selected.description}</p>
           <p>AURA: {selected.auraCategory} ({selected.auraConfidence}). {selected.auraRationale}</p>
           <p>Notify status: {selected.notifyStatus}. Listing removed: {selected.listingRemoved ? 'yes' : 'no'}. Seller suspended: {selected.sellerSuspended ? 'yes' : 'no'}.</p>
+          {selected.notifyStatus !== 'notified' && (
+            <button type="button" disabled={busy} onClick={retryNotify}>Retry service@ notice</button>
+          )}
           <label>Seller response<textarea maxLength={2000} value={sellerResponse} onChange={(event) => setSellerResponse(event.target.value)} /></label>
           <label>Documented reason<input maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           <div className="beauty-ip__actions">
