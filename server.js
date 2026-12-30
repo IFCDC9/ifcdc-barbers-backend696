@@ -55,6 +55,8 @@ import { expireStaleRewardReservations, seedDefaultRewardsIfEmpty } from "./loya
 import { createHubSpotRouter } from "./hubspotRoutes.js";
 import { ensureHubSpotSchema } from "./hubspotMigrations.js";
 import { createBeautyRouter } from "./beautyRoutes.js";
+import { createBeautyIpReportingRouter } from "./beautyIpReportingRoutes.js";
+import { createBeautyIpPostmarkNotifier } from "./beautyIpNotify.js";
 import { mountBeautySandboxClient } from "./beautySandboxClientServe.js";
 import { createAdminShopsRouter } from "./adminShopsRoutes.js";
 import { createManagementTeamRouter } from "./managementTeamRoutes.js";
@@ -826,6 +828,7 @@ app.use(
 console.log("[boot] mounted /api/admin/hubspot (kpis)");
 app.use(createAdminShopsRouter());
 app.use(createBeautyRouter());
+app.use(createBeautyIpReportingRouter({ notifyComplaint: createBeautyIpPostmarkNotifier() }));
 app.use(createWebsiteRouter({service:websiteService,query:dbQuery,auth:requireAuth,storageClient:getSupabaseServiceClient}));
 app.use(createManagementTeamRouter());
 console.log(

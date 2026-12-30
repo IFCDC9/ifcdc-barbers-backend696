@@ -112,6 +112,10 @@ const APPROVED_TEMPLATE_IDS = Object.freeze({
     id: "admin_invite",
     subjectAllow: [/invite/i, /IFCDC/i],
   },
+  beauty_ip_notice: {
+    id: "beauty_ip_notice",
+    subjectAllow: [/IFCDC/i, /Beauty IP/i, /complaint/i],
+  },
 });
 
 const BLOCKED_SUBJECT_PATTERNS = [
