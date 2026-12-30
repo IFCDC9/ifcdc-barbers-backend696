@@ -27,11 +27,11 @@ export default function BeautySupply() {
         </div>
         <div className="ifcdc-beauty__brand-panel">
           <img className="ifcdc-beauty__glowing-logo" src="/icon-512.png" alt="IFCDC gold ring logo" width="144" height="144" />
-          {canManage ? (
-            <div className="ifcdc-beauty__actions">
-              <Link to="/admin/beauty-supply">Manage store</Link>
-            </div>
-          ) : null}
+          <div className="ifcdc-beauty__actions">
+            {canManage ? <Link to="/admin/beauty-supply">Manage store</Link> : null}
+            {canManage ? <Link to="/admin/beauty-supply/ip-compliance">IP compliance</Link> : null}
+            <Link to="/beauty-supply/report-ip">Report Counterfeit or IP Infringement</Link>
+          </div>
         </div>
       </header>
       <div className="ifcdc-beauty__banner">
@@ -59,6 +59,10 @@ export default function BeautySupply() {
         <div>
           <strong>OPENING SOON.</strong>
           <p>The IFCDC Beauty Supply collection is being prepared for launch.</p>
+        </div>
+        <div>
+          <strong>MARKETPLACE COMPLIANCE.</strong>
+          <p><Link to="/beauty-supply/report-ip">Report Counterfeit or IP Infringement</Link> · <Link to="/beauty-supply/ip-policy">IP and counterfeit policy</Link></p>
         </div>
       </footer>
     </section>

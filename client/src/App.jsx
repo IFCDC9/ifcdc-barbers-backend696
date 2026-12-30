@@ -5,6 +5,9 @@ import BeautyManage from "./pages/BeautyManage.jsx";
 import BeautySellerApply from "./pages/BeautySellerApply.jsx";
 import BeautySellerDesk from "./pages/BeautySellerDesk.jsx";
 import BeautySupply from "./pages/BeautySupply.jsx";
+import BeautyIpPolicy from "./pages/BeautyIpPolicy.jsx";
+import BeautyIpReport from "./pages/BeautyIpReport.jsx";
+import BeautyIpCompliance from "./pages/BeautyIpCompliance.jsx";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import DocumentSeo from "./components/DocumentSeo.jsx";
 import PayPalReturnBridge from "./components/PayPalReturnBridge.jsx";
@@ -126,6 +129,9 @@ function AppShell() {
             <Route path="/beauty-supply/sell" element={<BeautySellerApply />} />
             <Route path="/beauty-supply/seller" element={<BeautySellerDesk />} />
             <Route path="/admin/beauty-supply" element={<RequireRole roles={["admin", "super_admin"]}><BeautyManage /></RequireRole>} />
+            <Route path="/beauty-supply/ip-policy" element={<BeautyIpPolicy />} />
+            <Route path="/beauty-supply/report-ip" element={<BeautyIpReport />} />
+            <Route path="/admin/beauty-supply/ip-compliance" element={<RequireRole roles={["super_admin"]}><BeautyIpCompliance /></RequireRole>} />
             <Route path="/barbers" element={<Navigate to="/booking" replace />} />
             <Route path="/styles" element={<StylesBrowse />} />
             <Route path="/discover" element={<StyleDiscoverPage />} />

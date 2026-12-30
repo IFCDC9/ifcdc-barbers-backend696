@@ -11,9 +11,12 @@ const NON_PAYPAL_TOKEN_PATHS = new Set([
   "/register",
   "/paypal-booking",
   "/admin/beauty-supply",
+  "/admin/beauty-supply/ip-compliance",
   "/beauty-supply",
   "/beauty-supply/sell",
   "/beauty-supply/seller",
+  "/beauty-supply/ip-policy",
+  "/beauty-supply/report-ip",
 ]);
 
 export function isNonPayPalTokenPath(pathname) {

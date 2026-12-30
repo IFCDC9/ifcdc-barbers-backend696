@@ -14,6 +14,7 @@ const files = [
   'scripts/migrations/beauty-production-seller-accounts.sql',
   'scripts/migrations/beauty-production-checkout.sql',
   'scripts/migrations/beauty-production-photos.sql',
+  'scripts/migrations/beauty-ip-reporting.sql',
 ];
 const forbidden = [
   'vtkxuagevtiwtoheomjt',
