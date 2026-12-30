@@ -32,19 +32,20 @@ Apply only to the dedicated Beauty database named by `BEAUTY_DATABASE_URL`. Do n
 
 Before apply:
 1. Confirm dedicated Beauty database identity.
-2. Run `node scripts/backup-beauty-ip-reporting.mjs` to write a JSON snapshot under `backups/` and a `pg_dump` if `pg_dump` is available.
-3. Keep the backup off the public site and out of git.
+2. Run `node scripts/backup-beauty-ip-reporting.mjs`. Stop if the full `pg_dump` fails or the dump checksum cannot be verified.
+3. Keep the dump and manifest in gitignored `backups/`, restricted to the local operator account.
 
 Rollback:
-- If both IP tables are empty, apply `scripts/migrations/beauty-ip-reporting-rollback.sql`.
-- If any complaint or audit rows exist, do not drop the tables. Restore from the pre-apply backup.
-- Then redeploy the previous production API and frontend commits.
+- Apply `scripts/migrations/beauty-ip-reporting-rollback.sql`. It copies every complaint and audit row into preservation tables first.
+- If any complaint or audit rows exist, the live tables are retained.
+- Empty tables may be dropped only after preservation succeeds.
+- Redeploy production API `5b7fc03c8741ea3a03233e43e3b0faf97975cd5a` and the matching Coming Soon frontend.
 
 ## Deployment sequence after Founder authorization
 
 1. Record the authorized commit SHA from this pull request.
-2. Back up the dedicated Beauty database.
-3. Apply `scripts/migrations/beauty-ip-reporting.sql` with `BEAUTY_IP_SQL_APPLY=founder-authorized node scripts/apply-beauty-ip-reporting-sql.mjs`.
+2. Require a verified full dedicated Beauty database backup. Stop if it fails.
+3. Apply `scripts/migrations/beauty-ip-reporting.sql` with `BEAUTY_IP_SQL_APPLY=founder-authorized` and `BEAUTY_IP_BACKUP_VERIFIED=1`.
 4. Verify RLS is enabled and browser roles have no grants.
 5. Manually deploy the production Beauty API. Keep Auto-Deploy off.
 6. Deploy the matching Coming Soon frontend. Do not activate the storefront.

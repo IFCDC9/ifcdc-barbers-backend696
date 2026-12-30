@@ -20,7 +20,8 @@ import {
 } from './beautyIpReporting.js';
 
 function clientKey(req) {
-  return String(req.get('x-forwarded-for') || req.ip || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+  // Use the trusted proxy-derived address. Do not honor a client-supplied X-Forwarded-For value.
+  return String(req.ip || req.socket?.remoteAddress || 'unknown').trim();
 }
 
 function localMemoryStoreEnabled(env = process.env) {
@@ -187,19 +188,23 @@ export function createBeautyIpReportingRouter({
     try {
       const current = await complaints.get(req.params.caseRef);
       if (!current) return res.status(404).json({ error: 'complaint_missing' });
-      const saved = await complaints.update(req.params.caseRef, {
-        status,
-        sellerResponse: sellerResponse || current.sellerResponse,
-        evidenceNotes: evidenceNotes || current.evidenceNotes,
-        resolution: String(req.body?.resolution || current.resolution || '').trim().slice(0, 2000),
-        resolutionReason: reason,
-      });
       await complaints.addAudit({
         caseRef: req.params.caseRef,
         actorId: req.beautyActorId,
         action: 'human_review',
         reason,
         detail: { status },
+      });
+      const retained = await complaints.listAudit(req.params.caseRef);
+      if (!retained.some((entry) => entry.action === 'human_review' && entry.reason === reason)) {
+        return res.status(503).json({ error: 'audit_unavailable' });
+      }
+      const saved = await complaints.update(req.params.caseRef, {
+        status,
+        sellerResponse: sellerResponse || current.sellerResponse,
+        evidenceNotes: evidenceNotes || current.evidenceNotes,
+        resolution: String(req.body?.resolution || current.resolution || '').trim().slice(0, 2000),
+        resolutionReason: reason,
       });
       res.json({ complaint: adminBeautyIpComplaint(saved) });
     } catch {
@@ -218,6 +223,17 @@ export function createBeautyIpReportingRouter({
       const catalogState = await catalog.read();
       const product = catalogState.products.find((item) => item.id === productId);
       if (!product) return res.status(404).json({ error: 'listing_missing' });
+      await complaints.addAudit({
+        caseRef: req.params.caseRef,
+        actorId: req.beautyActorId,
+        action: 'listing_removed',
+        reason,
+        detail: { productId, previousStatus: product.status },
+      });
+      const retained = await complaints.listAudit(req.params.caseRef);
+      if (!retained.some((entry) => entry.action === 'listing_removed' && entry.reason === reason)) {
+        return res.status(503).json({ error: 'audit_unavailable' });
+      }
       const next = {
         ...catalogState,
         products: catalogState.products.map((item) => item.id === productId ? { ...item, status: 'archived' } : item),
@@ -229,13 +245,6 @@ export function createBeautyIpReportingRouter({
         listingRemoved: true,
         resolution: `Listing ${productId} archived.`,
         resolutionReason: reason,
-      });
-      await complaints.addAudit({
-        caseRef: req.params.caseRef,
-        actorId: req.beautyActorId,
-        action: 'listing_removed',
-        reason,
-        detail: { productId, previousStatus: product.status },
       });
       res.json({ complaint: adminBeautyIpComplaint(saved) });
     } catch {
@@ -254,6 +263,17 @@ export function createBeautyIpReportingRouter({
       const catalogState = await catalog.read();
       const seller = catalogState.sellers.find((item) => item.id === sellerId);
       if (!seller) return res.status(404).json({ error: 'seller_missing' });
+      await complaints.addAudit({
+        caseRef: req.params.caseRef,
+        actorId: req.beautyActorId,
+        action: 'seller_suspended',
+        reason,
+        detail: { sellerId, previousStatus: seller.status },
+      });
+      const retained = await complaints.listAudit(req.params.caseRef);
+      if (!retained.some((entry) => entry.action === 'seller_suspended' && entry.reason === reason)) {
+        return res.status(503).json({ error: 'audit_unavailable' });
+      }
       const next = changeBeautySellerStatus(catalogState, sellerId, 'suspended');
       const savedCatalog = await catalog.save(next, catalogState.revision, req.beautyActorId);
       if (!savedCatalog) return res.status(409).json({ error: 'catalog_changed_reload_before_saving' });
@@ -262,13 +282,6 @@ export function createBeautyIpReportingRouter({
         sellerSuspended: true,
         resolution: `Seller ${sellerId} suspended.`,
         resolutionReason: reason,
-      });
-      await complaints.addAudit({
-        caseRef: req.params.caseRef,
-        actorId: req.beautyActorId,
-        action: 'seller_suspended',
-        reason,
-        detail: { sellerId, previousStatus: seller.status },
       });
       res.json({ complaint: adminBeautyIpComplaint(saved) });
     } catch {

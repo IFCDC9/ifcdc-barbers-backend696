@@ -32,8 +32,10 @@ test('IP migration packet stays additive and documents rollback', async () => {
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(migration, /REVOKE ALL ON beauty_ip_complaints, beauty_ip_complaint_audit FROM PUBLIC/);
   assert.doesNotMatch(migration, /DROP TABLE|beauty_sandbox_orders|beauty_catalog_state/);
-  assert.match(rollback, /DROP TABLE IF EXISTS beauty_ip_complaint_audit/);
-  assert.match(rollback, /beauty_ip_rollback_requires_empty_complaints_or_backup_restore/);
+  assert.match(rollback, /beauty_ip_complaints_preserved/);
+  assert.match(rollback, /beauty_ip_complaint_audit_preserved/);
+  assert.match(rollback, /beauty_ip_rollback_preservation_failed/);
+  assert.match(rollback, /IF complaint_count = 0 AND audit_count = 0 THEN/);
 });
 
 test('validation, AURA categorization, and rate limiting stay local and deterministic', () => {
@@ -112,14 +114,26 @@ test('public complaint workflow issues a case reference, notifies service@, and 
     assert.match(notices[0].text, /Enforcement remains with an authorized human administrator/);
     assert.equal(notices[0].text.includes('alex@example.com'), false);
 
+    const spoofed = [];
+    for (let i = 0; i < 6; i += 1) {
+      spoofed.push(await fetch(`${url}/api/beauty/ip/complaints`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `203.0.113.${i}` },
+        body: JSON.stringify({ ...validComplaint, reporterEmail: `alex${i}@example.com` }),
+      }));
+    }
+    assert.equal(spoofed.filter((item) => item.status === 201).length, 4);
+    assert.equal(spoofed[5].status, 429);
+
     assert.equal((await fetch(`${url}/api/beauty/admin/ip/complaints`)).status, 401);
     assert.equal((await fetch(`${url}/api/beauty/admin/ip/complaints`, { headers: { Authorization: 'Bearer manager' } })).status, 403);
     const queue = await fetch(`${url}/api/beauty/admin/ip/complaints`, { headers: { Authorization: 'Bearer founder' } });
     assert.equal(queue.status, 200);
     const listed = await queue.json();
-    assert.equal(listed.complaints[0].caseRef, receipt.caseRef);
-    assert.equal(listed.complaints[0].auraCategory, 'counterfeit');
-    assert.equal(listed.complaints[0].reporterEmail, 'alex@example.com');
+    const original = listed.complaints.find((item) => item.caseRef === receipt.caseRef);
+    assert.equal(original.caseRef, receipt.caseRef);
+    assert.equal(original.auraCategory, 'counterfeit');
+    assert.equal(original.reporterEmail, 'alex@example.com');
 
     const reviewed = await fetch(`${url}/api/beauty/admin/ip/complaints/${receipt.caseRef}/review`, {
       method: 'POST',
@@ -151,6 +165,58 @@ test('public complaint workflow issues a case reference, notifies service@, and 
     assert.ok(body.audit.some((entry) => entry.action === 'listing_removed'));
     assert.ok(body.audit.some((entry) => entry.action === 'seller_suspended'));
     assert.ok(body.audit.some((entry) => entry.actorId === 'aura_beauty_compliance'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('enforcement does not proceed when the audit record cannot be retained', async () => {
+  const store = createMemoryBeautyIpStore();
+  let catalog = {
+    revision: 0,
+    sellers: [{ id: 'seller_north', name: 'North Chair', status: 'approved' }],
+    products: [{
+      id: 'product_oil', sellerId: 'seller_north', name: 'Example Oil', brand: 'Example',
+      category: 'Hair Care', priceCents: 1000, stock: 1, fulfillment: ['pickup'],
+      pickupLocation: 'Newark', independentBrand: false, status: 'published',
+      revenueModel: 'resale', imageUrl: '',
+    }],
+    sellerApplications: [],
+  };
+  const app = express();
+  app.use(createBeautyIpReportingRouter({
+    query: async (sql) => {
+      if (String(sql).includes('FROM app_users')) return { rows: [{ role: 'super_admin', account_status: 'active' }] };
+      return { rows: [] };
+    },
+    resolveToken: (token) => token === 'founder' ? { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', isSuperAdmin: true } : null,
+    isFounder: (user) => user?.isSuperAdmin === true,
+    sendEmail: async () => ({ data: { id: 'mail_1' } }),
+    store,
+    catalogStore: {
+      async read() { return catalog; },
+      async save(next) { catalog = next; return catalog; },
+    },
+  }));
+  const server = await new Promise((resolve) => {
+    const started = app.listen(0, '127.0.0.1', () => resolve(started));
+  });
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const created = await fetch(`${url}/api/beauty/ip/complaints`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(validComplaint),
+    });
+    const receipt = await created.json();
+    store.addAudit = async () => { throw new Error('audit_write_failed'); };
+    const removed = await fetch(`${url}/api/beauty/admin/ip/complaints/${receipt.caseRef}/remove-listing`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer founder', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productId: 'product_oil', reason: 'Counterfeit listing confirmed by Founder.' }),
+    });
+    assert.equal(removed.status, 503);
+    assert.equal(catalog.products[0].status, 'published');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

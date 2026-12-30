@@ -12,6 +12,9 @@ import pg from 'pg';
 if (String(process.env.BEAUTY_IP_SQL_APPLY || '').trim() !== 'founder-authorized') {
   throw new Error('beauty_ip_sql_apply_requires_founder_authorization');
 }
+if (String(process.env.BEAUTY_IP_BACKUP_VERIFIED || '').trim() !== '1') {
+  throw new Error('beauty_ip_sql_apply_requires_verified_backup');
+}
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const beautyEnvPath = path.join(repoRoot, '.env.beauty-database');

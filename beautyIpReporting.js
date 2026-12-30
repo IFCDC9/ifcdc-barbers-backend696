@@ -226,10 +226,11 @@ export function createSqlBeautyIpStore(query) {
       return this.get(caseRef);
     },
     async addAudit(entry) {
-      await query(
-        'INSERT INTO beauty_ip_complaint_audit (case_ref, actor_id, action, reason, detail) VALUES ($1,$2,$3,$4,$5::jsonb)',
+      const inserted = await query(
+        'INSERT INTO beauty_ip_complaint_audit (case_ref, actor_id, action, reason, detail) VALUES ($1,$2,$3,$4,$5::jsonb) RETURNING id',
         [entry.caseRef, entry.actorId, entry.action, entry.reason || '', JSON.stringify(entry.detail || {})],
       );
+      if (!inserted.rows?.[0]?.id) fail('beauty_ip_audit_missing');
       return entry;
     },
     async listAudit(caseRef) {

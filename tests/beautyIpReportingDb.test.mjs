@@ -58,10 +58,15 @@ test('IP reporting migration is additive, reversible, and keeps browser roles ou
   assert.equal(saved.reporterEmail, 'alex@example.com');
   assert.equal((await store.listAudit('IP-20261230-A1B2C3D4')).length, 1);
 
-  await assert.rejects(() => db.exec(rollback), /beauty_ip_rollback_requires_empty_complaints_or_backup_restore/);
-  await db.exec('ROLLBACK');
+  await db.exec(rollback);
+  const preserved = await db.query(`SELECT case_ref FROM beauty_ip_complaints_preserved`);
+  const retained = await db.query(`SELECT to_regclass('public.beauty_ip_complaints') AS complaints`);
+  assert.equal(preserved.rows[0].case_ref, 'IP-20261230-A1B2C3D4');
+  assert.equal(retained.rows[0].complaints, 'beauty_ip_complaints');
   await db.exec('DELETE FROM beauty_ip_complaint_audit; DELETE FROM beauty_ip_complaints;');
   await db.exec(rollback);
   const remaining = await db.query(`SELECT to_regclass('public.beauty_ip_complaints') AS complaints`);
+  const preservedAfter = await db.query(`SELECT case_ref FROM beauty_ip_complaints_preserved`);
   assert.equal(remaining.rows[0].complaints, null);
+  assert.equal(preservedAfter.rows[0].case_ref, 'IP-20261230-A1B2C3D4');
 });
